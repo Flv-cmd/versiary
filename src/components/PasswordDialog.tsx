@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { IconCopy, IconLock } from "@tabler/icons-react";
 import { api, errText } from "../api";
 import type { Overview, Version } from "../types";
+import { t } from "../i18n";
 import { Button, Field, Modal, PasswordInput, Spinner, useToast } from "../ui";
 
-/** Пароль от архива. Хранится зашифрованным ключом секретного раздела. */
+/** Archive password. Stored encrypted with the secure section's key. */
 export function PasswordDialog({
   version,
   overview,
@@ -36,7 +37,7 @@ export function PasswordDialog({
   const save = async (value: string | null) => {
     try {
       await api.setPassword(version.id, value);
-      toast(value ? "Пароль сохранён" : "Пароль удалён");
+      toast(value ? t("Password saved") : t("Password removed"));
       onSaved();
     } catch (e) {
       setError(errText(e));
@@ -45,17 +46,19 @@ export function PasswordDialog({
 
   if (!unlocked) {
     return (
-      <Modal title="Пароль от архива" onClose={onClose}>
+      <Modal title={t("Archive password")} onClose={onClose}>
         <div className="gate" style={{ margin: "8px auto 4px" }}>
           <div className="tile tone-danger">
             <IconLock size={24} aria-hidden />
           </div>
           <p>
-            Пароли от архивов хранятся зашифрованными мастер-паролем.{" "}
-            {overview.secureConfigured ? "Открой раздел «Секретное», чтобы посмотреть или сохранить пароль." : "Сначала создай мастер-пароль в разделе «Секретное»."}
+            {t("Archive passwords are stored encrypted with the master password.")}{" "}
+            {overview.secureConfigured
+              ? t("Unlock the Secure section to view or save the password.")
+              : t("First create a master password in the Secure section.")}
           </p>
           <Button variant="primary" size="md" onClick={onGoSecure}>
-            Перейти в «Секретное»
+            {t("Go to Secure")}
           </Button>
         </div>
       </Modal>
@@ -64,20 +67,20 @@ export function PasswordDialog({
 
   return (
     <Modal
-      title="Пароль от архива"
+      title={t("Archive password")}
       onClose={onClose}
       footer={
         <>
           {version.hasPassword && (
-            <Button size="md" variant="danger" className="left" style={{ marginRight: "auto" }} onClick={() => save(null)}>
-              Удалить пароль
+            <Button size="md" variant="danger" style={{ marginRight: "auto" }} onClick={() => save(null)}>
+              {t("Remove password")}
             </Button>
           )}
           <Button size="md" onClick={onClose}>
-            Отмена
+            {t("Cancel")}
           </Button>
           <Button size="md" variant="primary" onClick={() => save(pw.trim() || null)}>
-            Сохранить
+            {t("Save")}
           </Button>
         </>
       }
@@ -87,21 +90,21 @@ export function PasswordDialog({
         {loading ? (
           <Spinner />
         ) : (
-          <Field label="Пароль" error={error}>
+          <Field label={t("Password")} error={error}>
             <div className="row" style={{ alignItems: "center" }}>
               <div style={{ flex: 1 }}>
-                <PasswordInput value={pw} onChange={setPw} autoFocus placeholder="Пароль от архива" />
+                <PasswordInput value={pw} onChange={setPw} autoFocus placeholder={t("Archive password")} />
               </div>
               <Button
                 size="md"
                 iconOnly
                 icon={<IconCopy size={15} />}
-                aria-label="Скопировать"
-                title="Скопировать"
+                aria-label={t("Copy")}
+                title={t("Copy")}
                 disabled={!pw}
                 onClick={async () => {
                   await navigator.clipboard.writeText(pw);
-                  toast("Пароль скопирован", "info");
+                  toast(t("Password copied"), "info");
                 }}
               />
             </div>

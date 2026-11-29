@@ -14,7 +14,8 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import type { Version } from "../types";
-import { count, FILE_FORMS, formatDate, formatLabel, formatSize } from "../format";
+import { count, formatDate, formatLabel, formatSize } from "../format";
+import { t } from "../i18n";
 import { Badge, Button, tagTone } from "../ui";
 
 export type VersionAction = "contents" | "export" | "compare" | "open" | "password" | "edit" | "delete";
@@ -22,13 +23,13 @@ export type VersionAction = "contents" | "export" | "compare" | "open" | "passwo
 function changesText(v: Version): string | null {
   if (!v.changes) return null;
   const n = v.changes.added + v.changes.removed + v.changes.changed;
-  return n === 0 ? "без изменений" : `изменено ${count(n, FILE_FORMS)}`;
+  return n === 0 ? t("no changes") : t("{n} changed", { n: count(n, "file") });
 }
 
 function indexWarning(v: Version): string | null {
-  if (v.indexStatus === "needs_password") return "Оглавление архива зашифровано — открой «Содержимое» и введи пароль.";
-  if (v.indexStatus === "bad_password") return "Пароль не подошёл к архиву, оглавление не прочитано.";
-  if (v.indexStatus.startsWith("error")) return `Не удалось прочитать оглавление: ${v.indexStatus.slice(6).trim()}`;
+  if (v.indexStatus === "needs_password") return t("The archive's table of contents is encrypted — open “Contents” and enter the password.");
+  if (v.indexStatus === "bad_password") return t("The password didn't fit the archive; the table of contents wasn't read.");
+  if (v.indexStatus.startsWith("error")) return t("Couldn't read the table of contents: {msg}", { msg: v.indexStatus.slice(6).trim() });
   return null;
 }
 
@@ -45,7 +46,7 @@ export const VersionCard = forwardRef<
   }
 >(function VersionCard({ v, isLatest, expanded, flash, canCompare, onToggle, onAction }, ref) {
   const meta = [formatLabel(v.kind, v.format), formatSize(v.size)];
-  if (v.kind === "folder") meta.push(count(v.fileCount, FILE_FORMS));
+  if (v.kind === "folder") meta.push(count(v.fileCount, "file"));
   const ch = changesText(v);
   if (ch) meta.push(ch);
   const warn = expanded ? indexWarning(v) : null;
@@ -67,17 +68,15 @@ export const VersionCard = forwardRef<
       <div className="vrow" onClick={() => expanded && onToggle()} style={{ cursor: "pointer" }}>
         <span className="vdate">{formatDate(v.versionDate)}</span>
         {v.label && <span className="vlabel">{v.label}</span>}
-        {isLatest && <Badge tone="success">актуальная</Badge>}
-        {v.tags.map((t) => (
-          <Badge key={t} tone={tagTone(t)}>
-            {t}
+        {isLatest && <Badge tone="success">{t("latest")}</Badge>}
+        {v.tags.map((tag) => (
+          <Badge key={tag} tone={tagTone(tag)}>
+            {tag}
           </Badge>
         ))}
-        {v.starred && (
-          <Badge icon={<IconStar size={11} aria-hidden />}>рабочая</Badge>
-        )}
+        {v.starred && <Badge icon={<IconStar size={11} aria-hidden />}>{t("working")}</Badge>}
         <span className="vmeta">
-          {v.hasPassword && <IconKey size={12} aria-label="Сохранён пароль" />}
+          {v.hasPassword && <IconKey size={12} aria-label={t("Password saved")} />}
           {meta.join(" · ")}
         </span>
       </div>
@@ -86,7 +85,13 @@ export const VersionCard = forwardRef<
       {expanded && (
         <>
           <div className="vfile">
-            {v.kind === "folder" ? <IconFolder size={14} aria-hidden /> : isArchive ? <IconFileZip size={14} aria-hidden /> : <IconFile size={14} aria-hidden />}
+            {v.kind === "folder" ? (
+              <IconFolder size={14} aria-hidden />
+            ) : isArchive ? (
+              <IconFileZip size={14} aria-hidden />
+            ) : (
+              <IconFile size={14} aria-hidden />
+            )}
             {v.originalName}
           </div>
           {warn && (
@@ -97,21 +102,26 @@ export const VersionCard = forwardRef<
           )}
           <div className="vactions">
             <Button icon={<IconFolderOpen size={14} />} onClick={() => onAction("contents")}>
-              Содержимое
+              {t("Contents")}
             </Button>
             <Button icon={<IconDownload size={14} />} onClick={() => onAction("export")}>
-              Извлечь
+              {t("Extract")}
             </Button>
-            <Button icon={<IconArrowsDiff size={14} />} onClick={() => onAction("compare")} disabled={!canCompare} title={canCompare ? undefined : "Нужна хотя бы ещё одна версия"}>
-              Сравнить
+            <Button
+              icon={<IconArrowsDiff size={14} />}
+              onClick={() => onAction("compare")}
+              disabled={!canCompare}
+              title={canCompare ? undefined : t("You need at least one more version")}
+            >
+              {t("Compare")}
             </Button>
             <Button icon={<IconExternalLink size={14} />} onClick={() => onAction("open")}>
-              Открыть
+              {t("Open")}
             </Button>
             <span className="spacer" />
-            <Button variant="ghost" iconOnly icon={<IconKey size={15} />} onClick={() => onAction("password")} aria-label="Пароль от архива" title="Пароль от архива" />
-            <Button variant="ghost" iconOnly icon={<IconPencil size={15} />} onClick={() => onAction("edit")} aria-label="Изменить" title="Изменить" />
-            <Button variant="ghost" iconOnly icon={<IconTrash size={15} />} onClick={() => onAction("delete")} aria-label="Удалить версию" title="Удалить версию" />
+            <Button variant="ghost" iconOnly icon={<IconKey size={15} />} onClick={() => onAction("password")} aria-label={t("Archive password")} title={t("Archive password")} />
+            <Button variant="ghost" iconOnly icon={<IconPencil size={15} />} onClick={() => onAction("edit")} aria-label={t("Edit")} title={t("Edit")} />
+            <Button variant="ghost" iconOnly icon={<IconTrash size={15} />} onClick={() => onAction("delete")} aria-label={t("Delete version")} title={t("Delete version")} />
           </div>
         </>
       )}

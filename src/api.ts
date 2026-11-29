@@ -27,6 +27,7 @@ export const api = {
   revealVault: () => invoke<void>("reveal_vault"),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   touch: () => invoke<void>("touch"),
+  setLanguage: (language: "en" | "ru") => invoke<void>("set_language_pref", { language }),
   overview: () => invoke<Overview>("get_overview"),
 
   createCategory: (name: string, icon: string) => invoke<number>("create_category", { name, icon }),

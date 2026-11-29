@@ -4,6 +4,7 @@ import { api, errText } from "../api";
 import type { Overview, SearchHit } from "../types";
 import { AppIcon, toneForIcon } from "../icons";
 import { formatDate } from "../format";
+import { categoryName, t } from "../i18n";
 import { Spinner } from "../ui";
 
 export function SearchResults({
@@ -33,9 +34,9 @@ export function SearchResults({
 
   const cat = (id: number) => overview.categories.find((c) => c.id === id);
   const groups: { title: string; kind: SearchHit["kind"] }[] = [
-    { title: "Проекты", kind: "project" },
-    { title: "Версии", kind: "version" },
-    { title: "Файлы внутри версий", kind: "file" },
+    { title: t("Projects"), kind: "project" },
+    { title: t("Versions"), kind: "version" },
+    { title: t("Files inside versions"), kind: "file" },
   ];
 
   return (
@@ -45,8 +46,10 @@ export function SearchResults({
           <IconSearch size={18} aria-hidden />
         </div>
         <div>
-          <div className="ph-title">«{query}»</div>
-          <div className="ph-sub">{hits ? `Найдено: ${hits.length}` : "Ищу…"} · секретный раздел в поиск не входит</div>
+          <div className="ph-title">“{query}”</div>
+          <div className="ph-sub">
+            {hits ? t("Found: {n}", { n: hits.length }) : t("Searching…")} · {t("the secure section is not searched")}
+          </div>
         </div>
       </div>
       {error && <div className="banner tone-danger">{error}</div>}
@@ -57,8 +60,8 @@ export function SearchResults({
       )}
       {hits && hits.length === 0 && (
         <div className="empty">
-          <h3>Ничего не нашлось</h3>
-          <p>Поиск идёт по названиям проектов, заметкам, тегам и именам файлов внутри архивов и папок.</p>
+          <h3>{t("Nothing found")}</h3>
+          <p>{t("Search covers project names, notes, tags and file names inside archives and folders.")}</p>
         </div>
       )}
       {hits &&
@@ -82,9 +85,9 @@ export function SearchResults({
                       <div className="hit-title">{h.title}</div>
                       <div className="hit-detail">
                         {h.kind === "project"
-                          ? c?.name
+                          ? c && categoryName(c)
                           : h.kind === "file"
-                            ? `${h.projectName} · версия от ${formatDate(h.detail)}`
+                            ? `${h.projectName} · ${t("version from {date}", { date: formatDate(h.detail) })}`
                             : `${h.projectName} · ${h.detail.replace(/^\d{4}-\d{2}-\d{2}/, (d) => formatDate(d))}`}
                       </div>
                     </div>

@@ -3,6 +3,7 @@ import { IconInfoCircle } from "@tabler/icons-react";
 import { api, errText } from "../api";
 import type { DiffItem, DiffResult, Version } from "../types";
 import { formatDate, formatSize } from "../format";
+import { t } from "../i18n";
 import { Field, Modal, Spinner } from "../ui";
 
 function versionTitle(v: Version) {
@@ -25,23 +26,23 @@ function DiffList({ items, mark, color, limit = 400 }: { items: DiffItem[]; mark
           </span>
         </div>
       ))}
-      {items.length > limit && <div className="hint" style={{ padding: "4px 6px" }}>…и ещё {items.length - limit}</div>}
+      {items.length > limit && <div className="hint" style={{ padding: "4px 6px" }}>{t("…and {n} more", { n: items.length - limit })}</div>}
     </>
   );
 }
 
-/** Сравнение версии с другой версией того же проекта. */
+/** Compares a version with another version of the same project. */
 export function CompareDialog({ version, versions, onClose }: { version: Version; versions: Version[]; onClose: () => void }) {
   const idx = versions.findIndex((v) => v.id === version.id);
   const others = versions.filter((v) => v.id !== version.id);
-  // По умолчанию — с предыдущей (более старой) версией.
+  // By default — with the previous (older) version.
   const [otherId, setOtherId] = useState<number>((versions[idx + 1] ?? versions[idx - 1] ?? others[0]).id);
   const [res, setRes] = useState<DiffResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [older, newer] = useMemo(() => {
     const oi = versions.findIndex((v) => v.id === otherId);
-    // Список отсортирован от новых к старым: больший индекс — старее.
+    // The list is sorted newest first: a bigger index is older.
     return oi > idx ? [versions[oi], version] : [version, versions[oi]];
   }, [otherId, idx, version, versions]);
 
@@ -52,23 +53,23 @@ export function CompareDialog({ version, versions, onClose }: { version: Version
   }, [older.id, newer.id]);
 
   return (
-    <Modal title="Сравнение версий" size="mid" onClose={onClose}>
+    <Modal title={t("Compare versions")} size="mid" onClose={onClose}>
       <div className="stack">
         <div className="grid2">
           <div className="field">
-            <span className="label">Старая</span>
+            <span className="label">{t("Older")}</span>
             <div className="readonly-box" title={versionTitle(older)}>
               {versionTitle(older)}
             </div>
           </div>
           <div className="field">
-            <span className="label">Новая</span>
+            <span className="label">{t("Newer")}</span>
             <div className="readonly-box" title={versionTitle(newer)}>
               {versionTitle(newer)}
             </div>
           </div>
         </div>
-        <Field label="Сравнить выбранную версию с">
+        <Field label={t("Compare the selected version with")}>
           <select value={otherId} onChange={(e) => setOtherId(Number(e.target.value))}>
             {others.map((v) => (
               <option key={v.id} value={v.id}>
@@ -88,32 +89,32 @@ export function CompareDialog({ version, versions, onClose }: { version: Version
           <>
             <div className="metrics">
               <div className="metric">
-                <div className="metric-label">Добавлено</div>
+                <div className="metric-label">{t("Added")}</div>
                 <div className="metric-value" style={{ color: "var(--text-success)" }}>
                   {res.added.length}
                 </div>
               </div>
               <div className="metric">
-                <div className="metric-label">Удалено</div>
+                <div className="metric-label">{t("Removed")}</div>
                 <div className="metric-value" style={{ color: "var(--text-danger)" }}>
                   {res.removed.length}
                 </div>
               </div>
               <div className="metric">
-                <div className="metric-label">Изменено</div>
+                <div className="metric-label">{t("Changed")}</div>
                 <div className="metric-value" style={{ color: "var(--text-warning)" }}>
                   {res.changed.length}
                 </div>
               </div>
               <div className="metric">
-                <div className="metric-label">Без изменений</div>
+                <div className="metric-label">{t("Unchanged")}</div>
                 <div className="metric-value">{res.same}</div>
               </div>
             </div>
             {res.bySizeOnly && (
               <div className="banner tone-neutral">
                 <IconInfoCircle size={15} style={{ flex: "none", marginTop: 1 }} aria-hidden />
-                <span>У части файлов нет контрольных сумм, их сравнили только по размеру.</span>
+                <span>{t("Some files have no checksums, so they were compared by size only.")}</span>
               </div>
             )}
             {res.added.length + res.removed.length + res.changed.length > 0 ? (
@@ -123,7 +124,7 @@ export function CompareDialog({ version, versions, onClose }: { version: Version
                 <DiffList items={res.removed} mark="−" color="var(--text-danger)" />
               </div>
             ) : (
-              <div className="banner tone-success">Содержимое версий совпадает.</div>
+              <div className="banner tone-success">{t("The versions have identical contents.")}</div>
             )}
           </>
         )}

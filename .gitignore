@@ -12,3 +12,6 @@ src-tauri/gen/
 *.key.pub
 .env
 .env.*
+
+# Local copies of built editions
+/release/

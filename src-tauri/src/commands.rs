@@ -41,7 +41,9 @@ fn fail<T>(text: &str) -> Res<T> {
     Err(msg(text))
 }
 
-const LOCKED: &str = "Секретный раздел заблокирован";
+fn locked() -> &'static str {
+    tr!("The secure section is locked", "Секретный раздел заблокирован")
+}
 
 // ---------------------------------------------------------------- утилиты
 
@@ -71,7 +73,7 @@ pub fn with_vault<T>(app: &AppHandle, f: impl FnOnce(&mut Vault) -> Res<T>) -> R
     let state = app.state::<AppState>();
     state.touch();
     let mut guard = state.lock();
-    let v = guard.as_mut().ok_or_else(|| msg("Хранилище не открыто"))?;
+    let v = guard.as_mut().ok_or_else(|| msg(tr!("No vault is open", "Хранилище не открыто")))?;
     f(v)
 }
 
@@ -88,7 +90,7 @@ fn valid_date(s: &str) -> bool {
 /// Секретные данные можно удалять и переносить только при открытом разделе.
 fn require_unlocked_if_secure(v: &Vault, secure: bool) -> Res<()> {
     if secure && v.dek.is_none() {
-        return fail(LOCKED);
+        return fail(locked());
     }
     Ok(())
 }
@@ -151,7 +153,7 @@ fn unique_path(p: &Path, is_dir: bool) -> PathBuf {
     (1..)
         .map(|i| parent.join(format!("{stem} ({i}){ext}")))
         .find(|c| !c.exists())
-        .expect("бесконечный итератор")
+        .expect("infinite iterator")
 }
 
 /// Относительный путь из базы без выхода за пределы папки назначения.
@@ -164,12 +166,12 @@ fn safe_rel(p: &str) -> Res<PathBuf> {
             continue;
         }
         if part == ".." || part.contains(':') || part.chars().any(|c| c.is_control()) {
-            return fail("Недопустимый путь в версии");
+            return fail(tr!("Invalid path in the version data", "Недопустимый путь в версии"));
         }
         out.push(sanitize_name(part));
     }
     if out.as_os_str().is_empty() {
-        return fail("Пустой путь в версии");
+        return fail(tr!("Empty path in the version data", "Пустой путь в версии"));
     }
     Ok(out)
 }
@@ -257,14 +259,58 @@ impl Drop for Tracker {
 
 // ---------------------------------------------------------------- конфиг
 
-#[derive(Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Default, Clone)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ConfigFile {
+    /// В портативном режиме путь внутри папки программы хранится относительным,
+    /// чтобы всё работало и на флешке с другой буквой диска.
     pub vault_path: Option<String>,
+    /// "en" (по умолчанию) или "ru".
+    pub language: Option<String>,
 }
 
+/// Настройки лежат в профиле Windows, а у портативной версии — в `data` рядом с exe.
 fn config_path(app: &AppHandle) -> Res<PathBuf> {
+    if let Some(data) = crate::portable_data_dir() {
+        return Ok(data.join("config.json"));
+    }
     Ok(app.path().app_config_dir().map_err(|e| AppError(e.to_string()))?.join("config.json"))
+}
+
+/// Путь к хранилищу для записи в настройки.
+fn store_vault_path(root: &Path) -> String {
+    if crate::portable_data_dir().is_some() {
+        if let Some(rel) = crate::exe_dir().and_then(|d| root.strip_prefix(&d).ok().map(Path::to_path_buf)) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+    }
+    root.display().to_string()
+}
+
+/// Путь к хранилищу из настроек: относительный считается от папки программы.
+pub fn resolve_vault_path(stored: &str) -> PathBuf {
+    // В настройках разделитель всегда «/», на диске — родной для системы.
+    let p = PathBuf::from(stored.replace('/', std::path::MAIN_SEPARATOR_STR));
+    if p.is_relative() {
+        if let Some(dir) = crate::exe_dir() {
+            return dir.join(p);
+        }
+    }
+    p
+}
+
+fn update_config(app: &AppHandle, f: impl FnOnce(&mut ConfigFile)) -> Res<()> {
+    let mut cfg = load_config(app);
+    f(&mut cfg);
+    save_config(app, &cfg)
+}
+
+/// Язык интерфейса: сохраняется в настройках и сразу применяется к сообщениям бэкенда.
+#[tauri::command]
+pub async fn set_language_pref(app: AppHandle, language: String) -> Res<()> {
+    let lang = if language == "ru" { "ru" } else { "en" };
+    crate::set_language(lang);
+    update_config(&app, |c| c.language = Some(lang.to_string()))
 }
 
 pub fn load_config(app: &AppHandle) -> ConfigFile {
@@ -312,13 +358,26 @@ pub async fn touch(app: AppHandle) -> Res<()> {
 pub struct AppStatus {
     vault_path: Option<String>,
     opened: bool,
+    language: String,
+    portable: bool,
+    /// Где портативной версии удобнее всего держать хранилище: `data/vault` рядом с exe.
+    portable_vault_path: Option<String>,
+    config_path: Option<String>,
 }
 
 #[tauri::command]
 pub async fn get_status(app: AppHandle) -> Res<AppStatus> {
     let cfg = load_config(&app);
     let opened = app.state::<AppState>().lock().is_some();
-    Ok(AppStatus { vault_path: cfg.vault_path, opened })
+    let portable = crate::portable_data_dir();
+    Ok(AppStatus {
+        vault_path: cfg.vault_path.as_deref().map(|p| resolve_vault_path(p).display().to_string()),
+        opened,
+        language: cfg.language.unwrap_or_else(|| "en".into()),
+        portable: portable.is_some(),
+        portable_vault_path: portable.map(|d| d.join("vault").display().to_string()),
+        config_path: config_path(&app).ok().map(|p| p.display().to_string()),
+    })
 }
 
 /// Открывает хранилище. Если выбрана непустая чужая папка, хранилище
@@ -327,15 +386,15 @@ pub async fn get_status(app: AppHandle) -> Res<AppStatus> {
 pub async fn open_vault(app: AppHandle, path: String) -> Res<String> {
     let chosen = PathBuf::from(path.trim());
     if chosen.as_os_str().is_empty() {
-        return fail("Не выбрана папка");
+        return fail(tr!("No folder selected", "Не выбрана папка"));
     }
     let is_empty = fs::read_dir(&chosen).map(|mut d| d.next().is_none()).unwrap_or(true);
     let root = if chosen.join("vault.db").exists() || is_empty { chosen } else { chosen.join("Versiary") };
     let root_used = fs::read_dir(&root).map(|mut d| d.next().is_some()).unwrap_or(false);
     if root_used && !root.join("vault.db").exists() {
-        return Err(AppError(format!(
-            "Папка «{}» уже существует и не похожа на хранилище Versiary. Выбери пустую папку.",
-            root.display()
+        return Err(AppError(tr!(
+            format!("The folder “{}” already exists and isn't a Versiary vault. Choose an empty folder.", root.display()),
+            format!("Папка «{}» уже существует и не похожа на хранилище Versiary. Выбери пустую папку.", root.display())
         )));
     }
     let state = app.state::<AppState>();
@@ -350,9 +409,9 @@ pub async fn open_vault(app: AppHandle, path: String) -> Res<String> {
             cleanup_secure_open_dir();
         }
     }
-    let shown = root.display().to_string();
-    save_config(&app, &ConfigFile { vault_path: Some(shown.clone()) })?;
-    Ok(shown)
+    let stored = store_vault_path(&root);
+    update_config(&app, |c| c.vault_path = Some(stored))?;
+    Ok(root.display().to_string())
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
@@ -366,7 +425,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
 pub async fn close_vault(app: AppHandle) -> Res<()> {
     *app.state::<AppState>().lock() = None;
     cleanup_secure_open_dir();
-    save_config(&app, &ConfigFile { vault_path: None })
+    update_config(&app, |c| c.vault_path = None)
 }
 
 #[tauri::command]
@@ -388,10 +447,13 @@ pub async fn reveal_path(path: String) -> Res<()> {
 #[serde(rename_all = "camelCase")]
 pub struct CategoryInfo {
     id: i64,
+    /// Пусто у стандартной категории, которую не переименовывали: интерфейс
+    /// показывает перевод по `builtin`.
     name: String,
     icon: String,
     secure: bool,
     project_count: i64,
+    builtin: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -410,7 +472,7 @@ pub struct Overview {
 fn category_secure(conn: &Connection, id: i64) -> Res<bool> {
     conn.query_row("SELECT secure FROM categories WHERE id = ?1", [id], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| msg("Категория не найдена"))
+        .ok_or_else(|| msg(tr!("Category not found", "Категория не найдена")))
 }
 
 fn project_secure(conn: &Connection, id: i64) -> Res<bool> {
@@ -420,7 +482,7 @@ fn project_secure(conn: &Connection, id: i64) -> Res<bool> {
         |r| r.get(0),
     )
     .optional()?
-    .ok_or_else(|| msg("Проект не найден"))
+    .ok_or_else(|| msg(tr!("Project not found", "Проект не найден")))
 }
 
 #[tauri::command]
@@ -428,7 +490,7 @@ pub async fn get_overview(app: AppHandle) -> Res<Overview> {
     with_vault(&app, |v| {
         let mut stmt = v.conn.prepare(
             "SELECT c.id, c.name, c.icon, c.secure,
-                    (SELECT COUNT(*) FROM projects p WHERE p.category_id = c.id)
+                    (SELECT COUNT(*) FROM projects p WHERE p.category_id = c.id), c.builtin
              FROM categories c ORDER BY c.sort, c.id",
         )?;
         let categories = stmt
@@ -439,6 +501,7 @@ pub async fn get_overview(app: AppHandle) -> Res<Overview> {
                     icon: r.get(2)?,
                     secure: r.get(3)?,
                     project_count: r.get(4)?,
+                    builtin: r.get(5)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -460,7 +523,7 @@ pub async fn get_overview(app: AppHandle) -> Res<Overview> {
 pub async fn create_category(app: AppHandle, name: String, icon: String) -> Res<i64> {
     let name = name.trim().to_string();
     if name.is_empty() {
-        return fail("Укажи название категории");
+        return fail(tr!("Enter a category name", "Укажи название категории"));
     }
     with_vault(&app, |v| {
         let sort: i64 = v.conn.query_row("SELECT COALESCE(MAX(sort), 0) + 1 FROM categories", [], |r| r.get(0))?;
@@ -475,10 +538,17 @@ pub async fn create_category(app: AppHandle, name: String, icon: String) -> Res<
 #[tauri::command]
 pub async fn update_category(app: AppHandle, id: i64, name: String, icon: String) -> Res<()> {
     let name = name.trim().to_string();
-    if name.is_empty() {
-        return fail("Укажи название категории");
-    }
     with_vault(&app, |v| {
+        // Пустое имя допустимо только у стандартной категории: тогда её
+        // название снова берётся из перевода.
+        let builtin: Option<String> = v
+            .conn
+            .query_row("SELECT builtin FROM categories WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?
+            .flatten();
+        if name.is_empty() && builtin.is_none() {
+            return fail(tr!("Enter a category name", "Укажи название категории"));
+        }
         v.conn.execute("UPDATE categories SET name = ?1, icon = ?2 WHERE id = ?3", params![name, icon, id])?;
         Ok(())
     })
@@ -488,11 +558,11 @@ pub async fn update_category(app: AppHandle, id: i64, name: String, icon: String
 pub async fn delete_category(app: AppHandle, id: i64) -> Res<()> {
     with_vault(&app, |v| {
         if category_secure(&v.conn, id)? {
-            return fail("Секретный раздел удалить нельзя");
+            return fail(tr!("The secure section can't be deleted", "Секретный раздел удалить нельзя"));
         }
         let count: i64 = v.conn.query_row("SELECT COUNT(*) FROM projects WHERE category_id = ?1", [id], |r| r.get(0))?;
         if count > 0 {
-            return fail("Сначала перенеси или удали проекты из этой категории");
+            return fail(tr!("Move or delete the projects in this category first", "Сначала перенеси или удали проекты из этой категории"));
         }
         v.conn.execute("DELETE FROM categories WHERE id = ?1", [id])?;
         Ok(())
@@ -518,14 +588,14 @@ pub struct ProjectInfo {
 
 fn decode_name(name: String, sealed: Option<Vec<u8>>, dek: Option<&Key>) -> String {
     match sealed {
-        Some(s) => dek.and_then(|k| crypto::open_string(k, &s).ok()).unwrap_or_else(|| "Скрыто".into()),
+        Some(s) => dek.and_then(|k| crypto::open_string(k, &s).ok()).unwrap_or_else(|| tr!("Hidden", "Скрыто").into()),
         None => name,
     }
 }
 
 fn seal_name(name: &str, secure: bool, dek: Option<&Key>) -> Res<(String, Option<Vec<u8>>)> {
     if secure {
-        let key = dek.ok_or_else(|| msg(LOCKED))?;
+        let key = dek.ok_or_else(|| msg(locked()))?;
         Ok((String::new(), Some(crypto::seal(key, name.as_bytes()))))
     } else {
         Ok((name.to_string(), None))
@@ -535,7 +605,7 @@ fn seal_name(name: &str, secure: bool, dek: Option<&Key>) -> Res<(String, Option
 fn create_project_inner(conn: &Connection, category_id: i64, name: &str, icon: Option<&str>, dek: Option<&Key>) -> Res<i64> {
     let name = name.trim();
     if name.is_empty() {
-        return fail("Укажи название проекта");
+        return fail(tr!("Enter a project name", "Укажи название проекта"));
     }
     let secure = category_secure(conn, category_id)?;
     let (plain, sealed) = seal_name(name, secure, dek)?;
@@ -568,7 +638,7 @@ pub async fn list_projects(app: AppHandle, category_id: Option<i64>) -> Res<Vec<
     with_vault(&app, |v| {
         if let Some(cid) = category_id {
             if category_secure(&v.conn, cid)? && v.dek.is_none() {
-                return fail(LOCKED);
+                return fail(locked());
             }
         }
         let dek = v.dek;
@@ -632,13 +702,13 @@ pub async fn update_project(
 ) -> Res<()> {
     let name = name.trim().to_string();
     if name.is_empty() {
-        return fail("Укажи название проекта");
+        return fail(tr!("Enter a project name", "Укажи название проекта"));
     }
     with_vault(&app, |v| {
         let old_secure = project_secure(&v.conn, id)?;
         let new_secure = category_secure(&v.conn, category_id)?;
         if old_secure != new_secure {
-            return fail("Проект нельзя перенести между обычным и секретным разделом");
+            return fail(tr!("A project can't be moved between the regular and secure sections", "Проект нельзя перенести между обычным и секретным разделом"));
         }
         let (plain, sealed) = seal_name(&name, new_secure, v.dek.as_ref())?;
         // Описание секретного проекта тоже шифруется: в нём может быть что угодно.
@@ -773,7 +843,7 @@ fn map_vrow(r: &Row) -> rusqlite::Result<VersionRow> {
 fn get_vrow(conn: &Connection, id: i64) -> Res<VersionRow> {
     conn.query_row(&format!("SELECT {VCOLS} FROM versions WHERE id = ?1"), [id], map_vrow)
         .optional()?
-        .ok_or_else(|| msg("Версия не найдена"))
+        .ok_or_else(|| msg(tr!("Version not found", "Версия не найдена")))
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -812,7 +882,7 @@ fn effective_format(row: &VersionRow, data: &VersionData) -> String {
 
 fn load_data(conn: &Connection, row: &VersionRow, dek: Option<&Key>) -> Res<VersionData> {
     if let Some(sealed) = &row.sealed {
-        let key = dek.ok_or_else(|| msg(LOCKED))?;
+        let key = dek.ok_or_else(|| msg(locked()))?;
         let bytes = crypto::open(key, sealed).map_err(AppError)?;
         return Ok(serde_json::from_slice(&bytes)?);
     }
@@ -870,7 +940,7 @@ fn compare_entries(row: &VersionRow, data: &VersionData) -> Vec<Entry> {
     }
     data.files
         .iter()
-        .map(|f| Entry { path: "(содержимое файла)".into(), is_dir: false, size: f.size, crc: f.crc })
+        .map(|f| Entry { path: tr!("(file contents)", "(содержимое файла)").into(), is_dir: false, size: f.size, crc: f.crc })
         .collect()
 }
 
@@ -879,7 +949,7 @@ pub async fn list_versions(app: AppHandle, project_id: i64) -> Res<Vec<VersionIn
     with_vault(&app, |v| {
         let secure = project_secure(&v.conn, project_id)?;
         if secure && v.dek.is_none() {
-            return fail(LOCKED);
+            return fail(locked());
         }
         let dek = v.dek;
         let rows: Vec<VersionRow> = v
@@ -895,8 +965,8 @@ pub async fn list_versions(app: AppHandle, project_id: i64) -> Res<Vec<VersionIn
             .iter()
             .map(|r| {
                 load_data(&v.conn, r, dek.as_ref()).unwrap_or_else(|e| VersionData {
-                    original_name: "(запись повреждена)".into(),
-                    note: format!("Не удалось прочитать данные версии: {}", e.0),
+                    original_name: tr!("(damaged record)", "(запись повреждена)").into(),
+                    note: tr!(format!("Couldn't read the version data: {}", e.0), format!("Не удалось прочитать данные версии: {}", e.0)),
                     ..Default::default()
                 })
             })
@@ -943,14 +1013,14 @@ pub async fn update_version(
     starred: bool,
 ) -> Res<()> {
     if !valid_date(&version_date) {
-        return fail("Дата версии должна быть в формате ГГГГ-ММ-ДД");
+        return fail(tr!("The version date must be in YYYY-MM-DD format", "Дата версии должна быть в формате ГГГГ-ММ-ДД"));
     }
     let tags: Vec<String> = tags.into_iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
     let tags_json = serde_json::to_string(&tags)?;
     with_vault(&app, |v| {
         let row = get_vrow(&v.conn, id)?;
         if let Some(sealed) = &row.sealed {
-            let key = v.dek.ok_or_else(|| msg(LOCKED))?;
+            let key = v.dek.ok_or_else(|| msg(locked()))?;
             let mut data: VersionData = serde_json::from_slice(&crypto::open(&key, sealed).map_err(AppError)?)?;
             data.note = note.trim().to_string();
             data.label = Some(label.trim().to_string());
@@ -977,7 +1047,7 @@ pub async fn move_version(app: AppHandle, id: i64, project_id: i64) -> Res<()> {
         let row = get_vrow(&v.conn, id)?;
         let secure = project_secure(&v.conn, row.project_id)?;
         if secure != project_secure(&v.conn, project_id)? {
-            return fail("Версию нельзя перенести между обычным и секретным разделом");
+            return fail(tr!("A version can't be moved between the regular and secure sections", "Версию нельзя перенести между обычным и секретным разделом"));
         }
         require_unlocked_if_secure(v, secure)?;
         v.conn.execute("UPDATE versions SET project_id = ?1 WHERE id = ?2", params![project_id, id])?;
@@ -1045,7 +1115,7 @@ pub async fn reindex_version(app: AppHandle, id: i64, password: Option<String>, 
             let row = get_vrow(&v.conn, id)?;
             let data = load_data(&v.conn, &row, v.dek.as_ref())?;
             if row.kind != "file" || !archive::is_archive(&effective_format(&row, &data)) {
-                return fail("Это не архив");
+                return fail(tr!("This is not an archive", "Это не архив"));
             }
             let stored: Option<Vec<u8>> =
                 v.conn.query_row("SELECT password FROM versions WHERE id = ?1", [id], |r| r.get(0))?;
@@ -1058,7 +1128,7 @@ pub async fn reindex_version(app: AppHandle, id: i64, password: Option<String>, 
         let password = password.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
         let use_pw = password.clone().or(stored_pw);
         let format = effective_format(&row, &data);
-        let blob = data.files.first().and_then(|f| f.blob.clone()).ok_or_else(|| msg("У версии нет файла"))?;
+        let blob = data.files.first().and_then(|f| f.blob.clone()).ok_or_else(|| msg(tr!("This version has no file", "У версии нет файла")))?;
         check_blob_kind(&blob, row.sealed.is_some())?;
 
         let listing = if store::is_sealed(&blob) {
@@ -1068,7 +1138,7 @@ pub async fn reindex_version(app: AppHandle, id: i64, password: Option<String>, 
             let _ = fs::remove_file(&tmp);
             l
         } else {
-            let path = store::blob_path(&root, &blob).ok_or_else(|| msg("Повреждённая запись в базе"))?;
+            let path = store::blob_path(&root, &blob).ok_or_else(|| msg(tr!("Damaged database record", "Повреждённая запись в базе")))?;
             archive::list(&path, &format, use_pw.as_deref())
         };
         let status = listing.status();
@@ -1083,7 +1153,7 @@ pub async fn reindex_version(app: AppHandle, id: i64, password: Option<String>, 
             let row = get_vrow(&v.conn, id)?;
             let tx = v.conn.transaction()?;
             if let Some(sealed) = &row.sealed {
-                let key = dek.ok_or_else(|| msg(LOCKED))?;
+                let key = dek.ok_or_else(|| msg(locked()))?;
                 let mut d: VersionData = serde_json::from_slice(&crypto::open(&key, sealed).map_err(AppError)?)?;
                 d.entries = entries.clone();
                 tx.execute(
@@ -1103,7 +1173,7 @@ pub async fn reindex_version(app: AppHandle, id: i64, password: Option<String>, 
                 tx.execute("UPDATE versions SET index_status = ?1 WHERE id = ?2", params![status, id])?;
             }
             if let (true, "ok", Some(pw)) = (save_password, status.as_str(), &password) {
-                let key = dek.ok_or_else(|| msg("Чтобы сохранить пароль, сначала открой раздел «Секретное»"))?;
+                let key = dek.ok_or_else(|| msg(tr!("Unlock the Secure section first to save passwords", "Чтобы сохранить пароль, сначала открой раздел «Секретное»")))?;
                 tx.execute("UPDATE versions SET password = ?1 WHERE id = ?2", params![crypto::seal(&key, pw.as_bytes()), id])?;
             }
             tx.commit()?;
@@ -1129,7 +1199,7 @@ pub async fn compare_versions(app: AppHandle, older_id: i64, newer_id: i64) -> R
 #[tauri::command]
 pub async fn get_version_password(app: AppHandle, id: i64) -> Res<Option<String>> {
     with_vault(&app, |v| {
-        let key = v.dek.ok_or_else(|| msg(LOCKED))?;
+        let key = v.dek.ok_or_else(|| msg(locked()))?;
         let stored: Option<Vec<u8>> = v.conn.query_row("SELECT password FROM versions WHERE id = ?1", [id], |r| r.get(0))?;
         stored.map(|b| crypto::open_string(&key, &b).map_err(AppError)).transpose()
     })
@@ -1138,7 +1208,7 @@ pub async fn get_version_password(app: AppHandle, id: i64) -> Res<Option<String>
 #[tauri::command]
 pub async fn set_version_password(app: AppHandle, id: i64, password: Option<String>) -> Res<()> {
     with_vault(&app, |v| {
-        let key = v.dek.ok_or_else(|| msg("Чтобы сохранить пароль, сначала открой раздел «Секретное»"))?;
+        let key = v.dek.ok_or_else(|| msg(tr!("Unlock the Secure section first to save passwords", "Чтобы сохранить пароль, сначала открой раздел «Секретное»")))?;
         let sealed = password
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty())
@@ -1268,7 +1338,7 @@ const RETRY: &str = "\u{0}retry";
 
 fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> Res<i64> {
     let src = PathBuf::from(&item.path);
-    let meta = fs::metadata(&src).map_err(|e| AppError(format!("не удалось прочитать ({e})")))?;
+    let meta = fs::metadata(&src).map_err(|e| AppError(tr!(format!("can't read it ({e})"), format!("не удалось прочитать ({e})"))))?;
     let password = item.password.as_deref().map(str::trim).filter(|p| !p.is_empty()).map(String::from);
     let version_date = if item.version_date.trim().is_empty() {
         date_from_unix(mtime_ms(&meta).unwrap_or(now() * 1000) / 1000)
@@ -1276,7 +1346,7 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
         item.version_date.trim().to_string()
     };
     if !valid_date(&version_date) {
-        return fail("дата версии должна быть в формате ГГГГ-ММ-ДД");
+        return fail(tr!("the version date must be in YYYY-MM-DD format", "дата версии должна быть в формате ГГГГ-ММ-ДД"));
     }
 
     // Только проверки: проект создаётся в той же транзакции, что и версия,
@@ -1286,16 +1356,16 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
             Some(id) => project_secure(&v.conn, id)?,
             None => {
                 if item.new_project_name.as_deref().unwrap_or("").trim().is_empty() {
-                    return fail("не выбран проект");
+                    return fail(tr!("no project selected", "не выбран проект"));
                 }
-                category_secure(&v.conn, item.new_project_category_id.ok_or_else(|| msg("не выбрана категория"))?)?
+                category_secure(&v.conn, item.new_project_category_id.ok_or_else(|| msg(tr!("no category selected", "не выбрана категория")))?)?
             }
         };
         if secure && v.dek.is_none() {
-            return fail(LOCKED);
+            return fail(locked());
         }
         if password.is_some() && v.dek.is_none() {
-            return fail("чтобы сохранить пароль от архива, сначала открой раздел «Секретное»");
+            return fail(tr!("unlock the Secure section first to save the archive password", "чтобы сохранить пароль от архива, сначала открой раздел «Секретное»"));
         }
         Ok((secure, v.root.clone(), v.dek))
     })?;
@@ -1304,7 +1374,7 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
     // папки натыкался бы на файлы, которые импорт сам же и создаёт.
     if let (Ok(src_c), Ok(root_c)) = (fs::canonicalize(&src), fs::canonicalize(&root)) {
         if src_c.starts_with(&root_c) || root_c.starts_with(&src_c) {
-            return fail("нельзя добавить в хранилище его собственную папку (или папку, внутри которой оно лежит)");
+            return fail(tr!("the vault's own folder (or a folder that contains it) can't be added to the vault", "нельзя добавить в хранилище его собственную папку (или папку, внутри которой оно лежит)"));
         }
     }
 
@@ -1346,7 +1416,7 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
             mtime: mtime_ms(&meta),
         });
         if archive::is_archive(&format) {
-            tracker.label(format!("Читаю оглавление: {original_name}"));
+            tracker.label(tr!(format!("Reading contents: {original_name}"), format!("Читаю оглавление: {original_name}")));
             let listing = archive::list(&src, &format, password.as_deref());
             index_status = listing.status();
             if let Listing::Ok(e) = listing {
@@ -1365,10 +1435,10 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
     with_vault(app, |v| {
         let dek = v.dek;
         if v.root != root {
-            return fail("хранилище сменилось во время импорта");
+            return fail(tr!("the vault was switched during the import", "хранилище сменилось во время импорта"));
         }
         if secure && dek.is_none() {
-            return fail(LOCKED);
+            return fail(locked());
         }
         // Файлы могли удалить, пока шло копирование (мы были вне блокировки).
         if blobs.iter().any(|(b, _, _)| !store::blob_path(&v.root, b).is_some_and(|p| p.exists())) {
@@ -1379,7 +1449,7 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
             Some(id) => id,
             None => find_or_create_project(
                 &tx,
-                item.new_project_category_id.ok_or_else(|| msg("не выбрана категория"))?,
+                item.new_project_category_id.ok_or_else(|| msg(tr!("no category selected", "не выбрана категория")))?,
                 item.new_project_name.as_deref().unwrap_or(""),
                 dek.as_ref(),
             )?,
@@ -1391,12 +1461,12 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
             )?;
         }
         let pw_blob = match &password {
-            Some(p) => Some(crypto::seal(dek.as_ref().ok_or_else(|| msg(LOCKED))?, p.as_bytes())),
+            Some(p) => Some(crypto::seal(dek.as_ref().ok_or_else(|| msg(locked()))?, p.as_bytes())),
             None => None,
         };
         // У секретной версии имя, заметка, метка, теги и список файлов — только в шифрованном JSON.
         let (orig_col, note_col, label_col, tags_col, sealed_col) = if secure {
-            let key = dek.as_ref().ok_or_else(|| msg(LOCKED))?;
+            let key = dek.as_ref().ok_or_else(|| msg(locked()))?;
             let data = VersionData {
                 original_name: original_name.clone(),
                 note: note.clone(),
@@ -1470,7 +1540,7 @@ fn import_attempt(app: &AppHandle, item: &ImportItem, tracker: &mut Tracker) -> 
 /// расшифровать чужой секретный файл и выгрузить его как обычный.
 fn check_blob_kind(blob: &str, secure: bool) -> Res<()> {
     if store::is_sealed(blob) != secure {
-        return fail("Повреждённая запись в базе: тип файла не совпадает с разделом версии");
+        return fail(tr!("Damaged database record: the file type doesn't match the version's section", "Повреждённая запись в базе: тип файла не совпадает с разделом версии"));
     }
     Ok(())
 }
@@ -1500,7 +1570,7 @@ fn export_inner(app: &AppHandle, id: i64, dest_dir: &Path, op: &'static str) -> 
             let p = target.join(safe_rel(&f.path)?);
             // Вторая линия защиты после safe_rel: путь обязан остаться внутри папки.
             if !p.starts_with(&target) {
-                return fail("Недопустимый путь в версии");
+                return fail(tr!("Invalid path in the version data", "Недопустимый путь в версии"));
             }
             plan.push((f, p));
         }
@@ -1524,7 +1594,7 @@ fn export_inner(app: &AppHandle, id: i64, dest_dir: &Path, op: &'static str) -> 
         target
     } else {
         let target = unique_path(&dest_dir.join(&name), false);
-        let blob = data.files.first().and_then(|f| f.blob.clone()).ok_or_else(|| msg("У версии нет файла"))?;
+        let blob = data.files.first().and_then(|f| f.blob.clone()).ok_or_else(|| msg(tr!("This version has no file", "У версии нет файла")))?;
         store::write_blob(&root, &blob, dek.as_ref(), &target).map_err(AppError)?;
         target
     };
@@ -1688,7 +1758,7 @@ async fn derive(password: String, salt: Vec<u8>) -> Res<Key> {
 
 fn check_strength(password: &str) -> Res<()> {
     if password.chars().count() < 8 {
-        return fail("Пароль должен быть не короче 8 символов");
+        return fail(tr!("The password must be at least 8 characters long", "Пароль должен быть не короче 8 символов"));
     }
     Ok(())
 }
@@ -1697,7 +1767,7 @@ fn check_strength(password: &str) -> Res<()> {
 pub async fn secure_setup(app: AppHandle, password: String) -> Res<()> {
     check_strength(&password)?;
     if with_vault(&app, |v| Ok(db::get_meta(&v.conn, "dek_wrapped").is_some()))? {
-        return fail("Мастер-пароль уже создан");
+        return fail(tr!("A master password has already been set", "Мастер-пароль уже создан"));
     }
     let salt: [u8; 16] = crypto::random();
     let kek = derive(password, salt.to_vec()).await?;
@@ -1707,7 +1777,7 @@ pub async fn secure_setup(app: AppHandle, password: String) -> Res<()> {
         // Повторная проверка под блокировкой: два одновременных «Создать» не
         // должны перезаписать ключ, которым уже что-то зашифровано.
         if db::get_meta(&v.conn, "dek_wrapped").is_some() {
-            return fail("Мастер-пароль уже создан");
+            return fail(tr!("A master password has already been set", "Мастер-пароль уже создан"));
         }
         let tx = v.conn.transaction()?;
         db::set_meta(&tx, "kdf_params", b"argon2id;m=65536;t=3;p=1")?;
@@ -1722,11 +1792,11 @@ pub async fn secure_setup(app: AppHandle, password: String) -> Res<()> {
 async fn unwrap_dek(app: &AppHandle, password: String) -> Res<Key> {
     let (salt, wrapped) = with_vault(app, |v| Ok((db::get_meta(&v.conn, "kdf_salt"), db::get_meta(&v.conn, "dek_wrapped"))))?;
     let (Some(salt), Some(wrapped)) = (salt, wrapped) else {
-        return fail("Мастер-пароль ещё не создан");
+        return fail(tr!("No master password has been set yet", "Мастер-пароль ещё не создан"));
     };
     let kek = derive(password, salt).await?;
-    let dek = crypto::open(&kek, &wrapped).map_err(|_| msg("Неверный пароль"))?;
-    dek.try_into().map_err(|_| msg("Ключ хранилища повреждён"))
+    let dek = crypto::open(&kek, &wrapped).map_err(|_| msg(tr!("Wrong password", "Неверный пароль")))?;
+    dek.try_into().map_err(|_| msg(tr!("The vault key is damaged", "Ключ хранилища повреждён")))
 }
 
 /// Записи секретного раздела из старых версий программы держали метку, теги,
@@ -1972,6 +2042,16 @@ mod tests {
         assert_eq!(unique_path(&dir.join("example.pro"), true), dir.join("example.pro (1)"));
         assert_eq!(unique_path(&dir.join("new.txt"), false), dir.join("new.txt"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vault_path_resolution() {
+        let abs = if cfg!(windows) { "D:\\Backups\\Versiary" } else { "/backups/versiary" };
+        assert_eq!(resolve_vault_path(abs), PathBuf::from(abs));
+        let rel = resolve_vault_path("data/vault");
+        assert!(rel.is_absolute(), "относительный путь считается от папки программы");
+        assert!(rel.ends_with(Path::new("data").join("vault")));
+        assert!(!rel.to_string_lossy().contains(if cfg!(windows) { '/' } else { '\\' }), "без смешанных разделителей: {rel:?}");
     }
 
     #[test]

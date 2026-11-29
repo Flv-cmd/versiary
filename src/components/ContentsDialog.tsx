@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { IconChevronDown, IconChevronRight, IconFile, IconFolder, IconFolderOpen, IconLock, IconSearch } from "@tabler/icons-react";
 import { api, errText } from "../api";
 import type { Contents, Entry, Version } from "../types";
-import { count, FILE_FORMS, formatSize } from "../format";
+import { count, formatSize } from "../format";
+import { t } from "../i18n";
 import { Button, Modal, PasswordInput, Spinner } from "../ui";
 
 interface Node {
@@ -108,7 +109,7 @@ export function ContentsDialog({
 
   const tree = useMemo(() => (data ? buildTree(data.entries) : null), [data]);
 
-  // Если внутри одна корневая папка — сразу раскрываем её.
+  // A single top-level folder is expanded right away.
   useEffect(() => {
     if (!tree) return;
     const top = sorted(tree);
@@ -128,7 +129,7 @@ export function ContentsDialog({
     try {
       const res = await api.reindex(version.id, pw, savePw && secureUnlocked);
       setData(res);
-      if (res.indexStatus === "bad_password") setError("Пароль не подошёл");
+      if (res.indexStatus === "bad_password") setError(t("Wrong password"));
       else onChanged();
     } catch (err) {
       setError(errText(err));
@@ -140,7 +141,7 @@ export function ContentsDialog({
   const needsPw = data && (data.indexStatus === "needs_password" || data.indexStatus === "bad_password");
 
   return (
-    <Modal title={`Содержимое: ${version.originalName}`} size="mid" onClose={onClose}>
+    <Modal title={t("Contents: {name}", { name: version.originalName })} size="mid" onClose={onClose}>
       {!data && !error && (
         <div className="empty">
           <Spinner />
@@ -152,33 +153,33 @@ export function ContentsDialog({
           {needsPw && (
             <form className="banner tone-warning" style={{ flexDirection: "column", gap: 8 }} onSubmit={unlock}>
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <IconLock size={15} aria-hidden /> Оглавление архива зашифровано. Введи пароль от архива, чтобы увидеть файлы.
+                <IconLock size={15} aria-hidden /> {t("The archive's table of contents is encrypted. Enter the archive password to see the files.")}
               </span>
               <div className="row" style={{ alignItems: "center" }}>
                 <div style={{ flex: 1 }}>
-                  <PasswordInput value={pw} onChange={setPw} placeholder="Пароль от архива" autoFocus />
+                  <PasswordInput value={pw} onChange={setPw} placeholder={t("Archive password")} autoFocus />
                 </div>
                 <Button type="submit" size="md" disabled={busy} icon={busy ? <Spinner /> : undefined}>
-                  Прочитать
+                  {t("Read")}
                 </Button>
               </div>
-              <label className="check" title={secureUnlocked ? undefined : "Открой «Секретное», чтобы сохранять пароли"}>
+              <label className="check" title={secureUnlocked ? undefined : t("Unlock the Secure section to save passwords")}>
                 <input type="checkbox" checked={savePw && secureUnlocked} disabled={!secureUnlocked} onChange={(e) => setSavePw(e.target.checked)} />
-                Сохранить пароль (зашифрованным)
+                {t("Save the password (encrypted)")}
               </label>
               {error && <span className="error-text">{error}</span>}
             </form>
           )}
           {data.indexStatus.startsWith("error") && (
-            <div className="banner tone-danger">Не удалось прочитать оглавление: {data.indexStatus.slice(6)}</div>
+            <div className="banner tone-danger">{t("Couldn't read the table of contents: {msg}", { msg: data.indexStatus.slice(6) })}</div>
           )}
           <div className="row" style={{ alignItems: "center" }}>
             <div className="search" style={{ flex: 1, margin: 0 }}>
               <IconSearch size={14} />
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Найти файл" />
+              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("Find a file")} />
             </div>
             <span className="hint" style={{ whiteSpace: "nowrap" }}>
-              {count(fileCount, FILE_FORMS)} · {formatSize(totalSize)}
+              {count(fileCount, "file")} · {formatSize(totalSize)}
             </span>
           </div>
           <div className="tree">
@@ -193,7 +194,7 @@ export function ContentsDialog({
                 ))
               ) : (
                 <div className="hint" style={{ padding: 10 }}>
-                  Ничего не найдено
+                  {t("Nothing found")}
                 </div>
               )
             ) : tree && tree.children.size ? (
@@ -212,10 +213,10 @@ export function ContentsDialog({
               />
             ) : (
               <div className="hint" style={{ padding: 10 }}>
-                Список файлов недоступен
+                {t("The file list is unavailable")}
               </div>
             )}
-            {q && matches.length > 500 && <div className="hint" style={{ padding: 8 }}>Показаны первые 500 из {matches.length}</div>}
+            {q && matches.length > 500 && <div className="hint" style={{ padding: 8 }}>{t("Showing the first 500 of {n}", { n: matches.length })}</div>}
           </div>
         </div>
       )}

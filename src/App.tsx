@@ -5,7 +5,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { IconUpload } from "@tabler/icons-react";
 import { api, errText } from "./api";
 import type { AppStatus, Category, ImportReport, Overview, Project, View } from "./types";
-import { count, VERSION_FORMS } from "./format";
+import { count } from "./format";
+import { setCurrentLang, t, type Lang } from "./i18n";
 import { Button, Spinner, useToast } from "./ui";
 import { Sidebar } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
@@ -30,6 +31,7 @@ type DialogState =
 export default function App() {
   const toast = useToast();
   const [status, setStatus] = useState<AppStatus | null>(null);
+  const [lang, setLang] = useState<Lang>("en");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [view, setView] = useState<View>({ kind: "all" });
@@ -37,6 +39,9 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dragging, setDragging] = useState(false);
   const [rev, setRev] = useState(0);
+
+  // The language lives in App state: changing it re-renders the whole interface.
+  setCurrentLang(lang);
 
   const refresh = useCallback(async () => {
     try {
@@ -52,6 +57,7 @@ export default function App() {
   const loadStatus = useCallback(async () => {
     try {
       const s = await api.status();
+      setLang(s.language === "ru" ? "ru" : "en");
       setStatus(s);
       if (s.opened) await refresh();
     } catch (e) {
@@ -63,7 +69,17 @@ export default function App() {
     loadStatus();
   }, [loadStatus]);
 
-  // Перетаскивание файлов в окно.
+  const changeLanguage = async (next: Lang) => {
+    try {
+      await api.setLanguage(next);
+      setLang(next);
+      await refresh();
+    } catch (e) {
+      toast(errText(e), "error");
+    }
+  };
+
+  // Files dragged into the window.
   const opened = !!status?.opened;
   useEffect(() => {
     if (!opened) return;
@@ -86,8 +102,8 @@ export default function App() {
     };
   }, [opened]);
 
-  // Автоблокировка живёт в Rust (работает и при свёрнутом окне). Интерфейс
-  // лишь сообщает об активности — не чаще раза в минуту — и слушает событие.
+  // Auto-lock lives in Rust (works even when the window is minimized). The UI only
+  // reports activity — at most once a minute — and listens for the lock event.
   const unlocked = !!overview?.secureUnlocked;
   useEffect(() => {
     if (!unlocked) return;
@@ -109,7 +125,7 @@ export default function App() {
   useEffect(() => {
     if (!opened) return;
     const un = listen("vault-locked", () => {
-      toast("Секретный раздел заблокирован после 15 минут бездействия", "info");
+      toast(t("The secure section was locked after 15 minutes of inactivity"), "info");
       refresh();
     });
     return () => {
@@ -118,17 +134,17 @@ export default function App() {
   }, [opened, refresh, toast]);
 
   const importFolder = async () => {
-    const dir = await open({ directory: true, title: "Папка с бэкапами" });
+    const dir = await open({ directory: true, title: t("Folder with backups") });
     if (typeof dir === "string") setImportSource({ dir });
   };
 
   const onImportDone = async (report: ImportReport) => {
     setImportSource(null);
     await refresh();
-    if (report.imported) toast(`Сохранено в хранилище: ${count(report.imported, VERSION_FORMS)}`);
+    if (report.imported) toast(t("Saved to the vault: {n}", { n: count(report.imported, "version") }));
     if (report.errors.length) {
       const shown = report.errors.slice(0, 4).join("\n");
-      toast(`Не удалось добавить ${report.errors.length}:\n${shown}${report.errors.length > 4 ? "\n…" : ""}`, "error");
+      toast(`${t("Couldn't add {n}:", { n: report.errors.length })}\n${shown}${report.errors.length > 4 ? "\n…" : ""}`, "error");
     }
     if (report.projectIds.length === 1 && view.kind !== "project") {
       setView({ kind: "project", id: report.projectIds[0] });
@@ -148,7 +164,7 @@ export default function App() {
     );
   }
   if (!status.opened) {
-    return <Welcome lastPath={status.vaultPath} onOpened={loadStatus} />;
+    return <Welcome status={status} onOpened={loadStatus} />;
   }
   if (!overview) {
     return (
@@ -184,7 +200,16 @@ export default function App() {
 
   switch (view.kind) {
     case "settings":
-      content = <Settings overview={overview} onChanged={refresh} onGoSecure={goSecure} />;
+      content = (
+        <Settings
+          overview={overview}
+          status={status}
+          lang={lang}
+          onLanguageChange={changeLanguage}
+          onChanged={refresh}
+          onGoSecure={goSecure}
+        />
+      );
       break;
     case "search":
       content = (
@@ -196,9 +221,9 @@ export default function App() {
       if (!project) {
         content = (
           <div className="empty">
-            <h3>Проект недоступен</h3>
-            <p>Возможно, он удалён или находится в заблокированном секретном разделе.</p>
-            <Button onClick={() => setView({ kind: "all" })}>К списку проектов</Button>
+            <h3>{t("Project unavailable")}</h3>
+            <p>{t("It may have been deleted, or it is in the locked secure section.")}</p>
+            <Button onClick={() => setView({ kind: "all" })}>{t("Back to projects")}</Button>
           </div>
         );
         break;
@@ -239,7 +264,7 @@ export default function App() {
       content = grid(null);
   }
 
-  // В заблокированный секретный раздел не импортируем по умолчанию.
+  // Don't import into the locked secure section by default.
   if (defaultCategoryId != null && catById(defaultCategoryId)?.secure && !overview.secureUnlocked) defaultCategoryId = null;
 
   return (
@@ -257,7 +282,7 @@ export default function App() {
       {dragging && !importSource && (
         <div className="drag-overlay">
           <IconUpload size={28} aria-hidden />
-          Отпусти, чтобы добавить в хранилище
+          {t("Drop to add to the vault")}
         </div>
       )}
 
@@ -300,7 +325,7 @@ export default function App() {
           onDeleted={async () => {
             const catId = dialog.project.categoryId;
             setDialog(null);
-            toast("Проект удалён");
+            toast(t("Project deleted"));
             setView({ kind: "category", id: catId });
             await refresh();
           }}

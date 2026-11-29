@@ -60,7 +60,7 @@ export function hintFor(text: string): CategoryHint {
   return "misc";
 }
 
-export function parseName(name: string, isDir: boolean): Parsed {
+export function parseName(name: string, isDir: boolean, lang: "en" | "ru" = "en"): Parsed {
   let base = name;
   if (!isDir) {
     const stripped = name.replace(KNOWN_EXT, "");
@@ -117,7 +117,7 @@ export function parseName(name: string, isDir: boolean): Parsed {
 
   const all = `${base} ${notes.join(" ")}`;
   const tags: string[] = [];
-  if (new RegExp(`(?<![\\p{L}])до\\s+(?:${CLAUDE})`, "iu").test(all)) tags.push("до Claude");
+  if (new RegExp(`(?<![\\p{L}])(?:до|before|pre)[\\s-]+(?:${CLAUDE})`, "iu").test(all)) tags.push(lang === "ru" ? "до Claude" : "before Claude");
   else if (new RegExp(CLAUDE, "iu").test(all)) tags.push("Claude");
   if (W("final|финал").test(all)) label = label ? `${label} final` : "final";
   const starred = /работает|рабочая|рабочий|working|stable|стабильн/iu.test(all);

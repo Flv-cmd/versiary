@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errText } from "../api";
 import type { Project, Version } from "../types";
 import { splitTags } from "../parse";
+import { t } from "../i18n";
 import { Badge, Button, Field, Modal, tagTone } from "../ui";
 
 export function EditVersionDialog({
@@ -25,7 +26,7 @@ export function EditVersionDialog({
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError("Укажи дату");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setError(t("Enter a date"));
     setBusy(true);
     setError(null);
     try {
@@ -42,16 +43,16 @@ export function EditVersionDialog({
 
   return (
     <Modal
-      title="Изменить версию"
+      title={t("Edit version")}
       onClose={onClose}
       footer={
         <>
           {error && <span className="error-text left">{error}</span>}
           <Button size="md" onClick={onClose}>
-            Отмена
+            {t("Cancel")}
           </Button>
           <Button size="md" variant="primary" onClick={save} disabled={busy}>
-            Сохранить
+            {t("Save")}
           </Button>
         </>
       }
@@ -59,37 +60,37 @@ export function EditVersionDialog({
       <div className="stack">
         <div className="hint">{version.originalName}</div>
         <div className="grid2">
-          <Field label="Дата версии">
+          <Field label={t("Version date")}>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
-          <Field label="Метка" hint="Например: v1.2.0, final">
+          <Field label={t("Label")} hint={t("For example: v1.2.0, final")}>
             <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="v1.0" />
           </Field>
         </div>
-        <Field label="Заметка">
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Что в этой версии, почему сохранена" />
+        <Field label={t("Note")}>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder={t("What's in this version and why it was saved")} />
         </Field>
         <Field
-          label="Теги через запятую"
+          label={t("Tags, comma-separated")}
           hint={
             tagList.length ? (
               <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap", marginTop: 2 }}>
-                {tagList.map((t) => (
-                  <Badge key={t} tone={tagTone(t)}>
-                    {t}
+                {tagList.map((tag) => (
+                  <Badge key={tag} tone={tagTone(tag)}>
+                    {tag}
                   </Badge>
                 ))}
               </span>
             ) : undefined
           }
         >
-          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Claude, до Claude, final" />
+          <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={t("Claude, before Claude, final")} />
         </Field>
         <label className="check">
           <input type="checkbox" checked={starred} onChange={(e) => setStarred(e.target.checked)} />
-          Рабочая версия (отметка со звёздочкой)
+          {t("Working version (starred)")}
         </label>
-        <Field label="Проект">
+        <Field label={t("Project")}>
           <select value={projectId} onChange={(e) => setProjectId(Number(e.target.value))}>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>

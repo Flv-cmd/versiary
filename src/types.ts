@@ -1,6 +1,10 @@
 export interface AppStatus {
   vaultPath: string | null;
   opened: boolean;
+  language: "en" | "ru";
+  portable: boolean;
+  portableVaultPath: string | null;
+  configPath: string | null;
 }
 
 export interface Category {
@@ -9,6 +13,8 @@ export interface Category {
   icon: string;
   secure: boolean;
   projectCount: number;
+  /** Key of a built-in category; its name comes from the translation unless renamed. */
+  builtin: string | null;
 }
 
 export interface Overview {

@@ -4,7 +4,8 @@ import { IconChevronLeft, IconFile, IconFolder, IconPencil, IconPlus } from "@ta
 import { api, errText } from "../api";
 import type { Category, Overview, Project, Version } from "../types";
 import { AppIcon, toneForIcon } from "../icons";
-import { count, formatDate, formatSize, VERSION_FORMS } from "../format";
+import { count, formatDate, formatSize } from "../format";
+import { categoryName, t } from "../i18n";
 import { Button, Spinner, useToast } from "../ui";
 import { VersionCard, type VersionAction } from "./VersionCard";
 import { ContentsDialog } from "./ContentsDialog";
@@ -12,7 +13,7 @@ import { CompareDialog } from "./CompareDialog";
 import { EditVersionDialog } from "./EditVersionDialog";
 import { PasswordDialog } from "./PasswordDialog";
 
-/** Расширения, которые Windows запускает как программы или скрипты. */
+/** Extensions that Windows runs as programs or scripts. */
 const RISKY_EXT = new Set([
   "exe", "msi", "msix", "appx", "bat", "cmd", "com", "scr", "pif", "cpl", "msc", "ps1", "psm1",
   "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "lnk", "url", "reg", "jar", "inf", "application", "sh", "py",
@@ -78,8 +79,8 @@ export function ProjectView({
     setExpanded((s) => new Set(s).add(focusVersion));
     setFlashId(focusVersion);
     requestAnimationFrame(() => cardRefs.current.get(focusVersion)?.scrollIntoView({ block: "center", behavior: "smooth" }));
-    const t = setTimeout(() => setFlashId(null), 1700);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setFlashId(null), 1700);
+    return () => clearTimeout(timer);
   }, [focusVersion, versions === null]);
 
   useEffect(() => {
@@ -94,7 +95,7 @@ export function ProjectView({
     const res = (await open({
       directory,
       multiple: !directory,
-      title: directory ? "Папка — новая версия" : "Файлы — новые версии",
+      title: directory ? t("Folder — a new version") : t("Files — new versions"),
     })) as string | string[] | null;
     if (typeof res === "string") onImportPaths([res]);
     else if (Array.isArray(res) && res.length) onImportPaths(res);
@@ -104,38 +105,44 @@ export function ProjectView({
     try {
       switch (a) {
         case "export": {
-          const dir = await open({ directory: true, title: "Куда извлечь" });
+          const dir = await open({ directory: true, title: t("Extract to") });
           if (typeof dir !== "string") return;
           const path = await api.exportVersion(v.id, dir);
-          toast(`Извлечено: ${path}`, "success", { label: "Показать", onClick: () => api.revealPath(path) });
+          toast(t("Extracted: {path}", { path }), "success", { label: t("Show"), onClick: () => api.revealPath(path) });
           return;
         }
         case "open": {
           const ext = v.originalName.split(".").pop()?.toLowerCase() ?? "";
           if (v.kind === "file" && RISKY_EXT.has(ext)) {
             const ok = await ask(
-              `«${v.originalName}» — исполняемый файл или скрипт (.${ext}). Открытие запустит его.\n\nЗапускай, только если уверен, что это твой файл.`,
-              { title: "Запуск программы", kind: "warning", okLabel: "Запустить", cancelLabel: "Отмена" },
+              t("“{name}” is a program or script (.{ext}). Opening it will run it.\n\nOnly run it if you're sure it's your file.", {
+                name: v.originalName,
+                ext,
+              }),
+              { title: t("Run program"), kind: "warning", okLabel: t("Run"), cancelLabel: t("Cancel") },
             );
             if (!ok) return;
           }
           await api.openVersion(v.id);
           toast(
             v.secure
-              ? "Открыта временная расшифрованная копия. Она удалится при блокировке раздела или выходе; изменения в ней в хранилище не попадут."
-              : "Открыта временная копия: изменения в ней в хранилище не попадут.",
+              ? t("A temporary decrypted copy was opened. It is deleted when the section locks or the app exits; changes to it don't go back into the vault.")
+              : t("A temporary copy was opened: changes to it don't go back into the vault."),
             "info",
           );
           return;
         }
         case "delete": {
           const ok = await ask(
-            `Удалить версию от ${formatDate(v.versionDate)} (${v.originalName}) из хранилища?\n\nКопия в хранилище будет удалена безвозвратно. Оригинал на диске, если он остался, не затрагивается.`,
-            { title: "Удаление версии", kind: "warning", okLabel: "Удалить", cancelLabel: "Отмена" },
+            t(
+              "Delete the version from {date} ({name}) from the vault?\n\nThe copy in the vault is deleted permanently. The original on disk, if it still exists, is not affected.",
+              { date: formatDate(v.versionDate), name: v.originalName },
+            ),
+            { title: t("Delete version"), kind: "warning", okLabel: t("Delete"), cancelLabel: t("Cancel") },
           );
           if (!ok) return;
           await api.deleteVersion(v.id);
-          toast("Версия удалена");
+          toast(t("Version deleted"));
           onChanged();
           return;
         }
@@ -155,7 +162,7 @@ export function ProjectView({
       <div className="crumbs">
         <button onClick={onBack}>
           <IconChevronLeft size={14} aria-hidden />
-          {category?.name ?? "Все проекты"}
+          {category ? categoryName(category) : t("All projects")}
         </button>
       </div>
 
@@ -166,8 +173,8 @@ export function ProjectView({
         <div style={{ minWidth: 0 }}>
           <div className="ph-title">{project.name}</div>
           <div className="ph-sub">
-            {count(versions?.length ?? project.versionCount, VERSION_FORMS)} · {formatSize(project.totalSize)}
-            {lastDate && ` · обновлено ${formatDate(lastDate)}`}
+            {count(versions?.length ?? project.versionCount, "version")} · {formatSize(project.totalSize)}
+            {lastDate && ` · ${t("updated {date}", { date: formatDate(lastDate) })}`}
           </div>
         </div>
         <div className="ph-actions">
@@ -179,26 +186,26 @@ export function ProjectView({
                 setMenu((m) => !m);
               }}
             >
-              Новая версия
+              {t("New version")}
             </Button>
             {menu && (
-              <div className="modal" style={{ position: "absolute", right: 0, top: 32, width: 180, padding: 4, zIndex: 20 }}>
+              <div className="modal" style={{ position: "absolute", right: 0, top: 32, width: 190, padding: 4, zIndex: 20 }}>
                 <button className="nav-item" onClick={() => addVersion(false)}>
-                  <IconFile size={16} aria-hidden /> Файл или архив…
+                  <IconFile size={16} aria-hidden /> {t("File or archive…")}
                 </button>
                 <button className="nav-item" onClick={() => addVersion(true)}>
-                  <IconFolder size={16} aria-hidden /> Папка…
+                  <IconFolder size={16} aria-hidden /> {t("Folder…")}
                 </button>
               </div>
             )}
           </div>
-          <Button iconOnly icon={<IconPencil size={14} />} onClick={onEditProject} aria-label="Изменить проект" title="Изменить проект" />
+          <Button iconOnly icon={<IconPencil size={14} />} onClick={onEditProject} aria-label={t("Edit project")} title={t("Edit project")} />
         </div>
       </div>
       {project.description && <p className="ph-desc">{project.description}</p>}
 
       <div className={`dropzone ${dragging ? "active" : ""}`} onClick={() => addVersion(false)} role="button" tabIndex={0}>
-        Перетащи файл или папку сюда
+        {t("Drop a file or folder here")}
       </div>
 
       {versions === null ? (
@@ -207,8 +214,8 @@ export function ProjectView({
         </div>
       ) : versions.length === 0 ? (
         <div className="empty">
-          <h3>Пока нет версий</h3>
-          <p>Перетащи сюда архив или папку — это будет первая версия проекта.</p>
+          <h3>{t("No versions yet")}</h3>
+          <p>{t("Drop an archive or folder here — it becomes the first version of the project.")}</p>
         </div>
       ) : (
         versions.map((v, i) => (
@@ -239,9 +246,7 @@ export function ProjectView({
       {dialog?.kind === "contents" && (
         <ContentsDialog version={dialog.v} onClose={() => setDialog(null)} onChanged={load} secureUnlocked={overview.secureUnlocked} />
       )}
-      {dialog?.kind === "compare" && versions && (
-        <CompareDialog version={dialog.v} versions={versions} onClose={() => setDialog(null)} />
-      )}
+      {dialog?.kind === "compare" && versions && <CompareDialog version={dialog.v} versions={versions} onClose={() => setDialog(null)} />}
       {dialog?.kind === "edit" && (
         <EditVersionDialog
           version={dialog.v}

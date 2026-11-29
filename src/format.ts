@@ -1,22 +1,29 @@
-/** 48 МБ, 2,4 ГБ — как в макете. */
+import { getLang, plural, t, type Word } from "./i18n";
+
+/** 48 MB / 2.4 GB in English, 48 МБ / 2,4 ГБ in Russian. */
 export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} Б`;
-  const units = ["КБ", "МБ", "ГБ", "ТБ"];
+  const ru = getLang() === "ru";
+  if (bytes < 1024) return `${bytes} ${ru ? "Б" : "B"}`;
+  const units = ru ? ["КБ", "МБ", "ГБ", "ТБ"] : ["KB", "MB", "GB", "TB"];
   let v = bytes / 1024;
   let i = 0;
   while (v >= 1024 && i < units.length - 1) {
     v /= 1024;
     i++;
   }
-  const s = v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(".", ",").replace(/,0$/, "");
+  let s = v >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "");
+  if (ru) s = s.replace(".", ",");
   return `${s} ${units[i]}`;
 }
 
-/** 2026-07-11 → 11.07.2026 */
+/** 2026-07-11 → "Jul 11, 2026" in English, "11.07.2026" in Russian. */
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
+  if (!m) return iso;
+  if (getLang() === "ru") return `${m[3]}.${m[2]}.${m[1]}`;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 export function isoFromDate(d: Date): string {
@@ -28,25 +35,12 @@ export function todayIso(): string {
   return isoFromDate(new Date());
 }
 
-/** plural(3, ["версия", "версии", "версий"]) → "версии" */
-export function plural(n: number, forms: [string, string, string]): string {
-  const a = Math.abs(n) % 100;
-  const b = a % 10;
-  if (a > 10 && a < 20) return forms[2];
-  if (b > 1 && b < 5) return forms[1];
-  if (b === 1) return forms[0];
-  return forms[2];
+/** count(3, "version") → "3 versions" / "3 версии" */
+export function count(n: number, word: Word): string {
+  return `${n} ${plural(n, word)}`;
 }
-
-export function count(n: number, forms: [string, string, string]): string {
-  return `${n} ${plural(n, forms)}`;
-}
-
-export const VERSION_FORMS: [string, string, string] = ["версия", "версии", "версий"];
-export const FILE_FORMS: [string, string, string] = ["файл", "файла", "файлов"];
-export const PROJECT_FORMS: [string, string, string] = ["проект", "проекта", "проектов"];
 
 export function formatLabel(kind: string, format: string): string {
-  if (kind === "folder") return "папка";
-  return format === "file" ? "файл" : format;
+  if (kind === "folder") return t("folder");
+  return format === "file" ? t("file") : format;
 }

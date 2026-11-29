@@ -40,7 +40,7 @@ pub fn blob_path(root: &Path, blob: &str) -> Option<PathBuf> {
 }
 
 fn bad_blob(blob: &str) -> String {
-    format!("Повреждённая запись в базе: недопустимый идентификатор файла «{blob}»")
+    tr!(format!("Damaged database record: invalid file id “{blob}”"), format!("Повреждённая запись в базе: недопустимый идентификатор файла «{blob}»"))
 }
 
 /// Копирует файл в хранилище. При `seal_with` файл шифруется.
@@ -80,14 +80,14 @@ fn put_plain(root: &Path, src: &Path, progress: &mut dyn FnMut(u64)) -> io::Resu
         }
         out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
         let hash = hex::encode(sha.finalize());
-        let dest = blob_path(root, &hash).expect("SHA-256 всегда даёт 64 hex");
+        let dest = blob_path(root, &hash).expect("SHA-256 is always 64 hex chars");
         // Уже есть такой объект. Если его размер не совпадает, он испорчен —
         // заменяем свежей копией, иначе повторный импорт ничего бы не починил.
         let intact = fs::metadata(&dest).map(|m| m.len() == size).unwrap_or(false);
         if intact {
             fs::remove_file(&tmp)?;
         } else {
-            fs::create_dir_all(dest.parent().expect("у объекта есть папка"))?;
+            fs::create_dir_all(dest.parent().expect("object has a parent folder"))?;
             fs::rename(&tmp, &dest)?;
         }
         Ok(Stored { blob: hash, size, crc: crc.finalize(), stored_size: size, sealed: false })
@@ -101,7 +101,7 @@ fn put_plain(root: &Path, src: &Path, progress: &mut dyn FnMut(u64)) -> io::Resu
 fn put_sealed(root: &Path, src: &Path, key: &Key, progress: &mut dyn FnMut(u64)) -> io::Result<Stored> {
     let id = crypto::random_hex();
     let blob = format!("s:{id}");
-    let dest = blob_path(root, &blob).expect("случайный id всегда 32 hex");
+    let dest = blob_path(root, &blob).expect("random id is always 32 hex chars");
     let tmp = root.join("tmp").join(format!("{id}.part"));
     let result = (|| -> io::Result<Stored> {
         let mut input = BufReader::with_capacity(1 << 20, File::open(src)?);
@@ -114,7 +114,7 @@ fn put_sealed(root: &Path, src: &Path, key: &Key, progress: &mut dyn FnMut(u64))
             progress(chunk.len() as u64);
         })?;
         out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
-        fs::create_dir_all(dest.parent().expect("у объекта есть папка"))?;
+        fs::create_dir_all(dest.parent().expect("object has a parent folder"))?;
         fs::rename(&tmp, &dest)?;
         let stored_size = fs::metadata(&dest)?.len();
         Ok(Stored { blob: blob.clone(), size, crc: crc.finalize(), stored_size, sealed: true })
@@ -131,7 +131,7 @@ fn put_sealed(root: &Path, src: &Path, key: &Key, progress: &mut dyn FnMut(u64))
 pub fn write_blob(root: &Path, blob: &str, dek: Option<&Key>, dest: &Path) -> Result<(), String> {
     let src = blob_path(root, blob).ok_or_else(|| bad_blob(blob))?;
     if !src.exists() {
-        return Err(format!("Файл отсутствует в хранилище ({})", src.display()));
+        return Err(tr!(format!("The file is missing from the vault ({})", src.display()), format!("Файл отсутствует в хранилище ({})", src.display())));
     }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -139,7 +139,7 @@ pub fn write_blob(root: &Path, blob: &str, dek: Option<&Key>, dest: &Path) -> Re
     let part = dest.with_file_name(format!(".{}.vault-part", crypto::random_hex()));
     let result = (|| -> Result<(), String> {
         if is_sealed(blob) {
-            let key = dek.ok_or("Секретный раздел заблокирован")?;
+            let key = dek.ok_or(tr!("The secure section is locked", "Секретный раздел заблокирован"))?;
             let mut input = BufReader::with_capacity(1 << 20, File::open(&src).map_err(|e| e.to_string())?);
             let mut out = BufWriter::with_capacity(1 << 20, File::create(&part).map_err(|e| e.to_string())?);
             crypto::decrypt_stream(key, &mut input, &mut out).map_err(|e| e.to_string())?;
@@ -174,7 +174,7 @@ fn copy_verified(src: &Path, dest: &Path, expected: &str) -> Result<(), String> 
     }
     out.flush().map_err(|e| e.to_string())?;
     if hex::encode(sha.finalize()) != expected {
-        return Err("Файл в хранилище повреждён или подменён (контрольная сумма не совпала). Запусти «Проверку целостности».".into());
+        return Err(tr!("The file in the vault is damaged or was tampered with (checksum mismatch). Run the integrity check.", "Файл в хранилище повреждён или подменён (контрольная сумма не совпала). Запусти «Проверку целостности».").into());
     }
     Ok(())
 }

@@ -2,7 +2,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { IconFolderPlus, IconLock, IconPencil, IconPlus, IconUpload } from "@tabler/icons-react";
 import type { Category, Overview, Project } from "../types";
 import { AppIcon, toneForIcon } from "../icons";
-import { count, formatDate, formatSize, PROJECT_FORMS, VERSION_FORMS } from "../format";
+import { count, formatDate, formatSize } from "../format";
+import { categoryName, t } from "../i18n";
 import { Button } from "../ui";
 
 export function ProjectCard({ project, category, onOpen }: { project: Project; category?: Category; onOpen: () => void }) {
@@ -15,15 +16,15 @@ export function ProjectCard({ project, category, onOpen }: { project: Project; c
       <div className="pcard-body">
         <div className="pcard-name">{project.name}</div>
         <div className="pcard-meta">
-          {count(project.versionCount, VERSION_FORMS)} · {formatSize(project.totalSize)}
+          {count(project.versionCount, "version")} · {formatSize(project.totalSize)}
         </div>
-        <div className="pcard-date">{project.lastDate ? `последняя ${formatDate(project.lastDate)}` : "пока без версий"}</div>
+        <div className="pcard-date">{project.lastDate ? t("latest {date}", { date: formatDate(project.lastDate) }) : t("no versions yet")}</div>
       </div>
     </button>
   );
 }
 
-/** Сетка проектов: «Всё» или одна категория. */
+/** Project grid: "All" or a single category. */
 export function ProjectGrid({
   overview,
   category,
@@ -48,7 +49,7 @@ export function ProjectGrid({
   onLock: () => void;
 }) {
   const pickFiles = async () => {
-    const res = await open({ multiple: true, title: "Файлы для хранилища" });
+    const res = await open({ multiple: true, title: t("Files for the vault") });
     if (Array.isArray(res) && res.length) onImportPaths(res);
     else if (typeof res === "string") onImportPaths([res]);
   };
@@ -63,23 +64,29 @@ export function ProjectGrid({
         <AppIcon name={category.secure ? "lock" : category.icon} size={18} />
       </div>
       <div>
-        <div className="ph-title">{category.name}</div>
+        <div className="ph-title">{categoryName(category)}</div>
         <div className="ph-sub">
-          {count(list.length, PROJECT_FORMS)} · {formatSize(total)}
-          {category.secure && " · зашифровано"}
+          {count(list.length, "project")} · {formatSize(total)}
+          {category.secure && ` · ${t("encrypted")}`}
         </div>
       </div>
       <div className="ph-actions">
         {category.secure && (
           <Button icon={<IconLock size={14} />} onClick={onLock}>
-            Заблокировать
+            {t("Lock")}
           </Button>
         )}
         <Button icon={<IconPlus size={14} />} onClick={onNewProject}>
-          Новый проект
+          {t("New project")}
         </Button>
         {!category.secure && (
-          <Button iconOnly icon={<IconPencil size={14} />} onClick={() => onEditCategory(category)} aria-label="Изменить категорию" title="Изменить категорию" />
+          <Button
+            iconOnly
+            icon={<IconPencil size={14} />}
+            onClick={() => onEditCategory(category)}
+            aria-label={t("Edit category")}
+            title={t("Edit category")}
+          />
         )}
       </div>
     </div>
@@ -89,17 +96,17 @@ export function ProjectGrid({
         <AppIcon name="box" size={18} />
       </div>
       <div>
-        <div className="ph-title">Все проекты</div>
+        <div className="ph-title">{t("All projects")}</div>
         <div className="ph-sub">
-          {count(list.length, PROJECT_FORMS)} · {count(list.reduce((s, p) => s + p.versionCount, 0), VERSION_FORMS)} · {formatSize(total)}
+          {count(list.length, "project")} · {count(list.reduce((s, p) => s + p.versionCount, 0), "version")} · {formatSize(total)}
         </div>
       </div>
       <div className="ph-actions">
         <Button icon={<IconFolderPlus size={14} />} onClick={onImportFolder}>
-          Импорт папки
+          {t("Import folder")}
         </Button>
         <Button icon={<IconPlus size={14} />} onClick={onNewProject}>
-          Новый проект
+          {t("New project")}
         </Button>
       </div>
     </div>
@@ -107,7 +114,7 @@ export function ProjectGrid({
 
   const dropzone = (
     <div className={`dropzone ${dragging ? "active" : ""}`} onClick={pickFiles} role="button" tabIndex={0}>
-      Перетащи файлы или папки сюда — каждый станет версией проекта
+      {t("Drop files or folders here — each one becomes a version of a project")}
     </div>
   );
 
@@ -120,17 +127,18 @@ export function ProjectGrid({
           <div className={`empty-icon tone-${category ? toneForIcon(category.icon, category.secure) : "accent"}`}>
             <IconUpload size={22} aria-hidden />
           </div>
-          <h3>{category ? `Добавь первый проект в «${category.name}»` : "Сложи сюда свои бэкапы"}</h3>
+          <h3>{category ? t("Add the first project to “{name}”", { name: categoryName(category) }) : t("Put your backups here")}</h3>
           <p>
-            Перетащи архивы и папки в окно или импортируй целую папку: приложение само разберёт имена, даты и заметки из
-            названий файлов.
+            {t(
+              "Drag archives and folders into the window or import a whole folder: names, dates and notes are picked up from the file names automatically.",
+            )}
           </p>
           <div className="row">
             <Button size="md" icon={<IconFolderPlus size={16} />} onClick={onImportFolder}>
-              Импорт папки
+              {t("Import folder")}
             </Button>
             <Button size="md" icon={<IconUpload size={16} />} onClick={pickFiles}>
-              Выбрать файлы
+              {t("Choose files")}
             </Button>
           </div>
         </div>
@@ -152,7 +160,7 @@ export function ProjectGrid({
     );
   }
 
-  // «Всё»: разделы по категориям.
+  // "All": sections by category.
   return (
     <div className="page">
       {header}
@@ -164,7 +172,7 @@ export function ProjectGrid({
           <section key={c.id}>
             <div className="section-title">
               <AppIcon name={c.secure ? "lock" : c.icon} size={14} />
-              {c.name}
+              {categoryName(c)}
               <span className="count">{ps.length}</span>
             </div>
             <div className="pgrid">

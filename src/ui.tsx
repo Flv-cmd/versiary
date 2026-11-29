@@ -11,10 +11,11 @@ import {
 import { listen } from "@tauri-apps/api/event";
 import { IconAlertTriangle, IconCircleCheck, IconEye, IconEyeOff, IconInfoCircle, IconX } from "@tabler/icons-react";
 import type { ProgressEvent } from "./types";
+import { t } from "./i18n";
 
 export type Tone = "accent" | "success" | "pro" | "warning" | "danger" | "neutral";
 
-// ------------------------------------------------ кнопки и бейджи
+// ------------------------------------------------ buttons and badges
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "default" | "primary" | "danger" | "ghost";
@@ -44,19 +45,19 @@ export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?
   );
 }
 
-/** Цвет тега: «Claude» фиолетовый, «до …» жёлтый, остальное по хэшу. */
+/** Tag colour: "Claude" violet, "before …" yellow, the rest by hash. */
 export function tagTone(tag: string): Tone {
-  const t = tag.toLowerCase();
-  if (t.startsWith("до ")) return "warning";
-  if (/claude|клауд|cloude|клод|gpt|ai/.test(t)) return "pro";
-  if (/final|финал|релиз|release|prod|актуал/.test(t)) return "success";
-  if (/broken|сломан|баг|bug|не работает|ошибк/.test(t)) return "danger";
+  const s = tag.toLowerCase();
+  if (s.startsWith("до ") || s.startsWith("before ") || s.startsWith("pre-")) return "warning";
+  if (/claude|клауд|cloude|клод|gpt|ai/.test(s)) return "pro";
+  if (/final|финал|релиз|release|prod|актуал/.test(s)) return "success";
+  if (/broken|сломан|баг|bug|не работает|ошибк/.test(s)) return "danger";
   let h = 0;
-  for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return (["accent", "pro", "warning", "neutral"] as Tone[])[h % 4];
 }
 
-// ------------------------------------------------ модальное окно
+// ------------------------------------------------ modal
 
 export function Modal({
   title,
@@ -84,7 +85,7 @@ export function Modal({
     const first = ref.current?.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select");
     first?.focus();
     return () => window.removeEventListener("keydown", onKey);
-    // Фокус ставим один раз при открытии.
+    // Focus is set once, when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
@@ -98,7 +99,7 @@ export function Modal({
         <div className="modal-head">
           {icon}
           <span>{title}</span>
-          <Button variant="ghost" iconOnly icon={<IconX size={16} />} onClick={onClose} aria-label="Закрыть" />
+          <Button variant="ghost" iconOnly icon={<IconX size={16} />} onClick={onClose} aria-label={t("Close")} />
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -138,7 +139,7 @@ export function PasswordInput(props: {
         autoComplete={props.autoComplete ?? "off"}
         spellCheck={false}
       />
-      <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Скрыть пароль" : "Показать пароль"} tabIndex={-1}>
+      <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? t("Hide password") : t("Show password")} tabIndex={-1}>
         {show ? <IconEyeOff size={16} /> : <IconEye size={16} />}
       </button>
     </div>
@@ -153,7 +154,7 @@ export function ProgressBar({ value }: { value: number }) {
   );
 }
 
-/** Подписка на события прогресса долгих операций Rust. */
+/** Subscribes to progress events of long Rust operations. */
 export function useProgress(ops: ProgressEvent["op"][]): ProgressEvent | null {
   const [p, setP] = useState<ProgressEvent | null>(null);
   const key = ops.join(",");
@@ -168,7 +169,7 @@ export function useProgress(ops: ProgressEvent["op"][]): ProgressEvent | null {
   return p;
 }
 
-// ------------------------------------------------ уведомления
+// ------------------------------------------------ toasts
 
 interface ToastData {
   id: number;
@@ -188,7 +189,7 @@ export function useToast() {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastData[]>([]);
   const nextId = useRef(1);
-  const dismiss = useCallback((id: number) => setItems((xs) => xs.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id: number) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
   const toast = useCallback<ToastFn>(
     (text, tone = "success", action) => {
       const id = nextId.current++;
@@ -201,27 +202,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={toast}>
       {children}
       <div className="toasts" aria-live="polite">
-        {items.map((t) => (
-          <div key={t.id} className={`toast ${t.tone}`}>
-            {t.tone === "success" ? (
+        {items.map((item) => (
+          <div key={item.id} className={`toast ${item.tone}`}>
+            {item.tone === "success" ? (
               <IconCircleCheck className="toast-icon" size={18} />
-            ) : t.tone === "error" ? (
+            ) : item.tone === "error" ? (
               <IconAlertTriangle className="toast-icon" size={18} />
             ) : (
               <IconInfoCircle className="toast-icon" size={18} />
             )}
-            <div className="toast-text">{t.text}</div>
-            {t.action && (
+            <div className="toast-text">{item.text}</div>
+            {item.action && (
               <Button
                 onClick={() => {
-                  t.action!.onClick();
-                  dismiss(t.id);
+                  item.action!.onClick();
+                  dismiss(item.id);
                 }}
               >
-                {t.action.label}
+                {item.action.label}
               </Button>
             )}
-            <Button variant="ghost" iconOnly icon={<IconX size={14} />} onClick={() => dismiss(t.id)} aria-label="Закрыть" />
+            <Button variant="ghost" iconOnly icon={<IconX size={14} />} onClick={() => dismiss(item.id)} aria-label={t("Close")} />
           </div>
         ))}
       </div>
@@ -230,5 +231,5 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function Spinner() {
-  return <span className="spinner" aria-label="Загрузка" />;
+  return <span className="spinner" aria-label={t("Loading")} />;
 }

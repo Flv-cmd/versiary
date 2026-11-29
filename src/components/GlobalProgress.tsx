@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { ProgressBar, useProgress } from "../ui";
 import { formatSize } from "../format";
+import { t } from "../i18n";
 
-const TITLES = { export: "Извлечение", open: "Подготовка к открытию", verify: "Проверка целостности", import: "Импорт" };
-
-/** Плашка прогресса для выгрузки, открытия и проверки (импорт показывает свой). */
+/** Progress card for export, open and verify (import shows its own). */
 export function GlobalProgress() {
   const p = useProgress(["export", "open", "verify"]);
+  const titles = { export: t("Extracting"), open: t("Preparing to open"), verify: t("Integrity check"), import: t("Import") };
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -16,8 +16,8 @@ export function GlobalProgress() {
       setVisible(true);
       return;
     }
-    const t = setTimeout(() => setVisible(false), 700);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setVisible(false), 700);
+    return () => clearTimeout(timer);
   }, [p]);
 
   if (!p || !visible) return null;
@@ -27,7 +27,7 @@ export function GlobalProgress() {
       <div className="toast" style={{ flexDirection: "column", alignItems: "stretch", minWidth: 320 }}>
         <div className="progress-label">
           <span>
-            {TITLES[p.op]}: {p.label}
+            {titles[p.op]}: {p.label}
           </span>
           <span>
             {formatSize(p.done)} / {formatSize(p.total)}

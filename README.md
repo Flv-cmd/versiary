@@ -1,59 +1,82 @@
-# Versiary — хранилище версий и бэкапов
+# Versiary — a vault for versions and backups
 
-Настольное приложение (Tauri 2 + React + Rust) для аккуратного хранения бэкапов, сейвов и разных версий файлов.
+Versiary is a Windows desktop app (Tauri 2 + React + Rust) that keeps your backups, game saves and file versions
+organized by project, with a version timeline, notes, tags, comparison and an encrypted secure section.
 
-## Как устроено
+The interface is in English by default; Russian can be selected in **Settings → Language**.
 
-- **Хранилище** — одна папка (лучше на HDD): `vault.db` (SQLite с описаниями), `objects/` (файлы), `sealed/` (зашифрованные файлы).
-  Скопировать эту папку на другой диск — значит сделать полный бэкап.
-- Файлы копируются **как есть**: zip остаётся zip, папка остаётся папкой. Оригиналы при импорте не трогаются.
-- **Дедупликация по содержимому**: файл с одинаковым SHA-256 хранится один раз; при выгрузке хеш сверяется заново.
-- **Оглавление архивов** (zip, 7z, rar) читается без распаковки: можно смотреть файлы и сравнивать версии. Имена в zip
-  в кодировке cp866 (кириллица из Windows) раскодируются правильно.
-- **Секретный раздел**: файлы, имена, заметки, метки, теги, формат и описание проекта шифруются XChaCha20-Poly1305,
-  ключ получается из мастер-пароля через Argon2id. Открытыми остаются дата и размер версии. Раздел блокируется сам
-  через 15 минут бездействия, при выходе; расшифрованные временные копии при этом удаляются.
-- При импорте имя файла разбирается автоматически: проект, дата, версия, заметка в скобках, теги
-  (например «mylinks backup 20.01.2026 (до клауде, работает).zip» → проект mylinks, 20.01.2026, тег «до Claude», рабочая).
+## Editions
 
-## Где что лежит
+| Edition | File | Where settings live | Good for |
+|---|---|---|---|
+| **Installer** | `Versiary_<version>_x64-setup.exe` | your Windows profile (`%APPDATA%\com.versiary.desktop`) | everyday use on one PC; Start menu shortcut, uninstaller |
+| **Portable** | `Versiary_<version>_x64-portable.zip` | the `data` folder next to `Versiary.exe` | USB drives, carrying the app and the vault between computers |
 
-| Что | Где | Трогает ли обновление |
+The installer installs for the current user only (no administrator rights needed). The portable edition is the same
+program plus a `versiary-portable.txt` marker file; delete the marker to switch it to installed-style settings.
+In portable mode the vault path is stored relative to the program folder, so it keeps working when the drive letter
+changes.
+
+Both editions need the Microsoft Edge WebView2 Runtime, which is built into Windows 10 and 11.
+
+## How it works
+
+- **The vault** is a single folder (an HDD is a good place): `vault.db` (SQLite with the descriptions), `objects/`
+  (files) and `sealed/` (encrypted files). Copying this folder to another drive is a complete backup.
+- Files are copied **as they are**: a zip stays a zip, a folder stays a folder. Originals are never touched on import.
+- **Content deduplication**: a file with the same SHA-256 is stored once; the hash is verified again on export.
+- **Archive contents** (zip, 7z, rar) are read without extracting, so you can browse and compare versions. Zip names in
+  the old Windows cp866 encoding are decoded correctly.
+- **Secure section**: files, names, notes, labels, tags, formats and project descriptions are encrypted with
+  XChaCha20-Poly1305; the key is derived from the master password with Argon2id. The version date and size stay
+  visible. The section locks after 15 minutes of inactivity and on exit; decrypted temporary copies are deleted then.
+- **Smart import**: file names are parsed automatically — project, date, version, note in brackets, tags
+  (e.g. `mylinks backup 20.01.2026 (before claude, working).zip` → project *mylinks*, 2026-01-20, tag *before Claude*,
+  marked as working).
+
+## Where things live
+
+| What | Where | Touched by an update? |
 |---|---|---|
-| Программа | папка установки (сейчас — `Versiary.exe`) | заменяется |
-| Хранилище (все файлы) | папка, выбранная при первом запуске | **нет** |
-| Настройки (путь к хранилищу) | `%APPDATA%\com.versiary.desktop\config.json` | **нет** |
-| Тема оформления | данные WebView в `%LOCALAPPDATA%\com.versiary.desktop` | **нет** |
+| The program | install folder (`%LOCALAPPDATA%\Versiary`) or the portable folder | replaced |
+| The vault (all files) | the folder chosen on first start | **no** |
+| Settings (vault path, language) | `%APPDATA%\com.versiary.desktop\config.json` or `data\config.json` | **no** |
+| Interface data (theme) | `%LOCALAPPDATA%\com.versiary.desktop` or `data\webview` | **no** |
 
-## Правила совместимости (для каждой новой версии)
+## Compatibility rules (for every new version)
 
-Цель: обновление программы никогда не теряет файлы, настройки и доступ к секретному разделу.
+Goal: an update never loses files, settings or access to the secure section.
 
-1. **Идентификатор `com.versiary.desktop` не менять никогда.** От него зависит, где лежат настройки.
-2. **Схема базы меняется только миграциями** в `src-tauri/src/db.rs`: увеличить `SCHEMA_VERSION`, добавить шаг в
-   `migrate()`. Миграции только добавляют колонки и таблицы и переносят данные, ничего не удаляют.
-3. **На каждую прошлую версию схемы — тест миграции** с реальными данными (см. `db::tests::migrates_v1_vault`).
-4. **Старая программа не открывает новое хранилище**: если схема новее, она отказывается работать, а не портит базу.
-5. **Форматы файлов версионируются.** Зашифрованные файлы начинаются с метки `VLTS1`; новый формат получает новую
-   метку, а старый читается всегда. Обычные объекты — просто файлы с именем-хешем, их формат не меняется.
-6. **Старые записи переносятся мягко**: как секретные записи старых версий при разблокировке
-   (`reseal_legacy` в `commands.rs`) — без потери данных и без обязательных действий пользователя.
+1. **Never change the identifier `com.versiary.desktop`.** The settings location depends on it.
+2. **The database schema changes only through migrations** in `src-tauri/src/db.rs`: bump `SCHEMA_VERSION` and add a
+   step to `migrate()`. Migrations only add columns and tables and move data; they never delete anything.
+3. **Every previous schema version has a migration test** with real data (see `db::tests::migrates_v1_vault`).
+4. **An older app refuses to open a newer vault** instead of damaging it.
+5. **File formats are versioned.** Encrypted files start with the `VLTS1` marker; a new format gets a new marker and
+   the old one stays readable. Plain objects are files named by their hash; that format doesn't change.
+6. **Old records are upgraded gently**, like secure records of older versions on unlock (`reseal_legacy` in
+   `commands.rs`) — no data loss and no required user action.
+7. **Every interface string is translated.** English is the base language; `src/i18n-ru.ts` holds the Russian texts,
+   and `tests/i18n.test.ts` fails if a translation is missing or Russian text is hard-coded.
 
-## Запуск и сборка
+## Building
 
-Нужны Node.js, Rust (rustup) и Visual Studio Build Tools (C++).
+You need Node.js, Rust (rustup) and Visual Studio Build Tools (C++).
 
 ```powershell
 npm install
-npm run tauri dev      # режим разработки
-npm run tauri build    # установщик в src-tauri\target\release\bundle\nsis
+npm run tauri dev       # development mode
+npm run build:all       # installer + portable zip
 ```
 
-Исполняемый файл без установщика: `npx tauri build --no-bundle` → `src-tauri\target\release\versiary.exe`.
+Results:
 
-## Тесты
+- `src-tauri\target\release\bundle\nsis\Versiary_<version>_x64-setup.exe`
+- `src-tauri\target\release\bundle\portable\Versiary_<version>_x64-portable.zip`
+
+## Tests
 
 ```powershell
-npm test                          # разбор имён файлов (26 тестов)
-cd src-tauri; cargo test --lib    # шифрование, пути, архивы, миграции (21 тест)
+npm test                          # file-name parsing and translations
+cd src-tauri; cargo test --lib    # encryption, paths, archives, migrations
 ```

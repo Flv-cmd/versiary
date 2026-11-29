@@ -23,7 +23,7 @@ const MAGIC: &[u8; 6] = b"VLTS1\0";
 
 pub fn random<const N: usize>() -> [u8; N] {
     let mut buf = [0u8; N];
-    getrandom::getrandom(&mut buf).expect("системный генератор случайных чисел недоступен");
+    getrandom::getrandom(&mut buf).expect("system random number generator is unavailable");
     buf
 }
 
@@ -43,7 +43,7 @@ pub fn derive_kek(password: &str, salt: &[u8]) -> Result<Key, String> {
 }
 
 fn cipher(key: &Key) -> XChaCha20Poly1305 {
-    XChaCha20Poly1305::new_from_slice(key).expect("ключ 32 байта")
+    XChaCha20Poly1305::new_from_slice(key).expect("key is 32 bytes")
 }
 
 /// Шифрует небольшой фрагмент данных: на выходе nonce || шифротекст.
@@ -51,7 +51,7 @@ pub fn seal(key: &Key, plain: &[u8]) -> Vec<u8> {
     let nonce: [u8; NONCE] = random();
     let ct = cipher(key)
         .encrypt(XNonce::from_slice(&nonce), plain)
-        .expect("шифрование не может завершиться ошибкой");
+        .expect("encryption cannot fail");
     let mut out = Vec::with_capacity(NONCE + ct.len());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&ct);
@@ -60,11 +60,11 @@ pub fn seal(key: &Key, plain: &[u8]) -> Vec<u8> {
 
 pub fn open(key: &Key, data: &[u8]) -> Result<Vec<u8>, String> {
     if data.len() < NONCE + TAG {
-        return Err("Зашифрованные данные повреждены".into());
+        return Err(tr!("The encrypted data is damaged", "Зашифрованные данные повреждены").into());
     }
     cipher(key)
         .decrypt(XNonce::from_slice(&data[..NONCE]), &data[NONCE..])
-        .map_err(|_| "Неверный пароль или данные повреждены".to_string())
+        .map_err(|_| tr!("Wrong password or damaged data", "Неверный пароль или данные повреждены").to_string())
 }
 
 pub fn open_string(key: &Key, data: &[u8]) -> Result<String, String> {
@@ -124,7 +124,7 @@ pub fn encrypt_stream(
         let nonce = chunk_nonce(&prefix, counter, last);
         let ct = c
             .encrypt(XNonce::from_slice(&nonce), cur.as_slice())
-            .map_err(|_| io::Error::other("ошибка шифрования"))?;
+            .map_err(|_| io::Error::other(tr!("encryption error", "ошибка шифрования")))?;
         dst.write_all(&ct)?;
         if last {
             break;
@@ -137,7 +137,7 @@ pub fn encrypt_stream(
 
 /// Потоково расшифровывает файл, созданный `encrypt_stream`.
 pub fn decrypt_stream(key: &Key, src: &mut impl Read, dst: &mut impl Write) -> io::Result<()> {
-    let bad = || io::Error::new(io::ErrorKind::InvalidData, "файл повреждён или ключ неверный");
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, tr!("the file is damaged or the key is wrong", "файл повреждён или ключ неверный"));
     let c = cipher(key);
     let mut header = [0u8; 6 + PREFIX];
     src.read_exact(&mut header).map_err(|_| bad())?;

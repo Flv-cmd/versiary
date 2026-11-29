@@ -8,6 +8,9 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "node --test tests/",
+    "build:installer": "tauri build",
+    "build:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1",
+    "build:all": "npm run build:installer && npm run build:portable",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -7,8 +7,9 @@
 use rusqlite::{params, Connection};
 use std::path::Path;
 
-/// 1 — первая версия; 2 — зашифрованное описание секретных проектов.
-pub const SCHEMA_VERSION: i64 = 2;
+/// 1 — первая версия; 2 — зашифрованное описание секретных проектов;
+/// 3 — системные ключи стандартных категорий (их название — из перевода).
+pub const SCHEMA_VERSION: i64 = 3;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS meta (
@@ -20,7 +21,8 @@ CREATE TABLE IF NOT EXISTS categories (
     name   TEXT NOT NULL,
     icon   TEXT NOT NULL DEFAULT 'folder',
     secure INTEGER NOT NULL DEFAULT 0,
-    sort   INTEGER NOT NULL DEFAULT 0
+    sort   INTEGER NOT NULL DEFAULT 0,
+    builtin TEXT
 );
 CREATE TABLE IF NOT EXISTS projects (
     id          INTEGER PRIMARY KEY,
@@ -78,13 +80,16 @@ CREATE TABLE IF NOT EXISTS blobs (
 );
 "#;
 
-const DEFAULT_CATEGORIES: &[(&str, &str, bool)] = &[
-    ("Сайты", "world", false),
-    ("Расширения", "puzzle", false),
-    ("Экспорты", "database-export", false),
-    ("Сейвы игр", "device-gamepad-2", false),
-    ("Разное", "box", false),
-    ("Секретное", "lock", true),
+/// Стандартные категории: системный ключ, прежнее русское имя (для миграции
+/// старых хранилищ), иконка, секретность. Пустое `name` в базе означает
+/// «показывать перевод по ключу», пока пользователь не переименует категорию.
+const DEFAULT_CATEGORIES: &[(&str, &str, &str, bool)] = &[
+    ("sites", "Сайты", "world", false),
+    ("extensions", "Расширения", "puzzle", false),
+    ("exports", "Экспорты", "database-export", false),
+    ("saves", "Сейвы игр", "device-gamepad-2", false),
+    ("misc", "Разное", "box", false),
+    ("secure", "Секретное", "lock", true),
 ];
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
@@ -101,7 +106,7 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     )?;
     if tables > 0 && ours == 0 {
         return Err(rusqlite::Error::InvalidParameterName(
-            "vault.db в этой папке — не база Versiary".into(),
+            tr!("vault.db in this folder is not a Versiary database", "vault.db в этой папке — не база Versiary").into(),
         ));
     }
     conn.execute_batch(SCHEMA)?;
@@ -111,10 +116,10 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         .ok();
     if version.is_none() {
         let tx = conn.unchecked_transaction()?;
-        for (i, (name, icon, secure)) in DEFAULT_CATEGORIES.iter().enumerate() {
+        for (i, (key, _, icon, secure)) in DEFAULT_CATEGORIES.iter().enumerate() {
             tx.execute(
-                "INSERT INTO categories(name, icon, secure, sort) VALUES (?1, ?2, ?3, ?4)",
-                params![name, icon, secure, i as i64],
+                "INSERT INTO categories(name, icon, secure, sort, builtin) VALUES ('', ?1, ?2, ?3, ?4)",
+                params![icon, secure, i as i64, key],
             )?;
         }
         tx.execute(
@@ -131,8 +136,9 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
 /// Миграции схемы по шагам. Новая версия схемы — новый шаг здесь.
 fn migrate(conn: &Connection, from: i64) -> rusqlite::Result<()> {
     if from > SCHEMA_VERSION {
-        return Err(rusqlite::Error::InvalidParameterName(format!(
-            "хранилище создано более новой версией Versiary (схема {from}), обнови программу"
+        return Err(rusqlite::Error::InvalidParameterName(tr!(
+            format!("this vault was created by a newer version of Versiary (schema {from}); update the app"),
+            format!("хранилище создано более новой версией Versiary (схема {from}), обнови программу")
         )));
     }
     let tx = conn.unchecked_transaction()?;
@@ -141,6 +147,18 @@ fn migrate(conn: &Connection, from: i64) -> rusqlite::Result<()> {
         // Открытое описание секретных проектов переносим в шифрованную колонку
         // при следующем сохранении проекта; до этого прячем его из открытого вида
         // нельзя без ключа, поэтому просто оставляем как есть.
+    }
+    if from < 3 {
+        tx.execute_batch("ALTER TABLE categories ADD COLUMN builtin TEXT;")?;
+        // Стандартные категории, которые пользователь не переименовывал, получают
+        // ключ и пустое имя — дальше их название берётся из перевода (EN/RU).
+        for (key, old_name, icon, secure) in DEFAULT_CATEGORIES {
+            tx.execute(
+                "UPDATE categories SET builtin = ?1, name = ''
+                 WHERE builtin IS NULL AND icon = ?2 AND secure = ?3 AND name = ?4",
+                params![key, icon, secure, old_name],
+            )?;
+        }
     }
     tx.execute(
         "UPDATE meta SET value = ?1 WHERE key = 'schema_version'",
@@ -179,6 +197,10 @@ mod tests {
         let v: i64 = c.query_row("SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'schema_version'", [], |r| r.get(0)).unwrap();
         assert_eq!((cats, secure, v), (6, 1, SCHEMA_VERSION));
         assert!(c.prepare("SELECT sealed_description FROM projects").is_ok());
+        let unnamed: i64 = c
+            .query_row("SELECT COUNT(*) FROM categories WHERE name = '' AND builtin IS NOT NULL", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(unnamed, 6, "стандартные категории берут название из перевода");
     }
 
     #[test]
@@ -194,6 +216,7 @@ mod tests {
                                         sealed_name BLOB, icon TEXT, description TEXT NOT NULL DEFAULT '',
                                         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
                  INSERT INTO categories(name, icon) VALUES ('Сайты', 'world');
+                 INSERT INTO categories(name, icon) VALUES ('Мои сайты', 'world');
                  INSERT INTO projects(category_id, name, created_at, updated_at) VALUES (1, 'mylinks', 0, 0);
                  INSERT INTO meta VALUES ('schema_version', 1);",
             )
@@ -204,6 +227,9 @@ mod tests {
         assert_eq!(v, SCHEMA_VERSION);
         let name: String = c.query_row("SELECT name FROM projects WHERE sealed_description IS NULL", [], |r| r.get(0)).unwrap();
         assert_eq!(name, "mylinks", "данные сохранились после миграции");
+        let (cat_name, key): (String, Option<String>) =
+            c.query_row("SELECT name, builtin FROM categories WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((cat_name.as_str(), key.as_deref()), ("", Some("sites")), "старая «Сайты» стала стандартной категорией");
     }
 
     #[test]

@@ -74,14 +74,14 @@ pub fn list(path: &Path, format: &str, password: Option<&str>) -> Listing {
         },
         "7z" => list_7z(path, password),
         "rar" => list_rar(path, password),
-        _ => Listing::Failed("не архив".into()),
+        _ => Listing::Failed("not an archive".into()),
     }));
     match result {
         Ok(Listing::Ok(e)) if e.len() > MAX_ENTRIES => {
-            Listing::Failed(format!("слишком много записей в архиве ({}), оглавление не сохранено", e.len()))
+            Listing::Failed(format!("too many entries in the archive ({}), contents not saved", e.len()))
         }
         Ok(l) => l,
-        Err(_) => Listing::Failed("архив повреждён: библиотека не смогла его разобрать".into()),
+        Err(_) => Listing::Failed("the archive is damaged: the library could not parse it".into()),
     }
 }
 
@@ -99,7 +99,7 @@ fn list_zip(path: &Path) -> Result<Vec<Entry>, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
     let archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|e| e.to_string())?;
     if archive.len() > MAX_ENTRIES {
-        return Err(format!("слишком много записей в архиве ({})", archive.len()));
+        return Err(format!("too many entries in the archive ({})", archive.len()));
     }
     let mut out = Vec::with_capacity(archive.len());
     for i in 0..archive.len() {

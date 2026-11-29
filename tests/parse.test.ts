@@ -13,8 +13,9 @@ const cases: [string, boolean, Partial<ReturnType<typeof parseName>>][] = [
   [
     "mylinks backup 20.01.2026 (Ласт версия до клауде, работает).zip",
     false,
-    { project: "mylinks", date: "2026-01-20", tags: ["до Claude"], starred: true },
+    { project: "mylinks", date: "2026-01-20", tags: ["before Claude"], starred: true },
   ],
+  ["site backup 01.02.2026 (pre-claude, working).zip", false, { project: "site", tags: ["before Claude"], starred: true }],
   ["example.pro 19.10.25.zip", false, { project: "example.pro", date: "2025-10-19", hint: "sites", note: "" }],
   ["example.com 09.04.26.zip", false, { project: "example.com", date: "2026-04-09", hint: "sites" }],
   ["example.org 19.10.25.zip", false, { project: "example.org", date: "2025-10-19" }],
@@ -48,12 +49,18 @@ for (const [name, isDir, expected] of cases) {
   });
 }
 
+test("generated tags follow the interface language", () => {
+  const name = "mylinks backup 20.01.2026 (Ласт версия до клауде, работает).zip";
+  assert.deepEqual(parseName(name, false, "en").tags, ["before Claude"]);
+  assert.deepEqual(parseName(name, false, "ru").tags, ["до Claude"]);
+});
+
 test("categoryForHint выбирает категорию по иконке и секретность", () => {
   const cats = [
-    { id: 1, name: "Сайты", icon: "world", secure: false, projectCount: 0 },
-    { id: 2, name: "Расширения", icon: "puzzle", secure: false, projectCount: 0 },
-    { id: 5, name: "Разное", icon: "box", secure: false, projectCount: 0 },
-    { id: 6, name: "Секретное", icon: "lock", secure: true, projectCount: 0 },
+    { id: 1, name: "", icon: "world", secure: false, projectCount: 0, builtin: "sites" },
+    { id: 2, name: "", icon: "puzzle", secure: false, projectCount: 0, builtin: "extensions" },
+    { id: 5, name: "", icon: "box", secure: false, projectCount: 0, builtin: "misc" },
+    { id: 6, name: "", icon: "lock", secure: true, projectCount: 0, builtin: "secure" },
   ];
   assert.equal(categoryForHint("sites", cats)?.id, 1);
   assert.equal(categoryForHint("secure", cats)?.id, 6);

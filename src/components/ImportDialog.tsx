@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { IconFile, IconFileZip, IconFolder, IconKey, IconLock, IconStar } from "@tabler/icons-react";
 import { api, errText } from "../api";
-import type { Category, ImportItem, ImportReport, Overview, PathInfo, Project } from "../types";
+import type { ImportItem, ImportReport, Overview, PathInfo, Project } from "../types";
 import { categoryForHint, parseName, splitTags } from "../parse";
-import { count, FILE_FORMS, formatSize, isoFromDate, todayIso } from "../format";
+import { count, formatSize, isoFromDate, todayIso } from "../format";
+import { categoryName, getLang, t } from "../i18n";
 import { Button, Modal, PasswordInput, ProgressBar, Spinner, useProgress } from "../ui";
 
 export type ImportSource = { paths: string[] } | { dir: string };
@@ -24,7 +25,6 @@ interface Row {
   password: string;
 }
 
-const ITEM_FORMS: [string, string, string] = ["элемент", "элемента", "элементов"];
 const isArchive = (f: string) => f === "zip" || f === "7z" || f === "rar";
 
 export function ImportDialog({
@@ -57,7 +57,7 @@ export function ImportDialog({
   const progress = useProgress(["import"]);
 
   const makeRow = (info: PathInfo): Row => {
-    const parsed = parseName(info.name, info.isDir);
+    const parsed = parseName(info.name, info.isDir, getLang());
     const date = parsed.date ?? (info.modified ? isoFromDate(new Date(info.modified)) : todayIso());
     const hinted = categoryForHint(parsed.hint, categories) ?? categories.find((c) => !c.secure) ?? categories[0];
     const defaultCat = categories.find((c) => c.id === defaultCategoryId);
@@ -90,16 +90,14 @@ export function ImportDialog({
     };
   };
 
-  // Загружаем сведения о путях; при новом перетаскивании — дописываем строки.
+  // Load path info; a new drag-and-drop appends rows.
   const sourceKey = "dir" in source ? `dir:${source.dir}` : source.paths.join("\n");
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const infos =
-          "dir" in source
-            ? await api.inspectDir(source.dir)
-            : await api.inspectPaths(source.paths.filter((p) => !known.current.has(p)));
+          "dir" in source ? await api.inspectDir(source.dir) : await api.inspectPaths(source.paths.filter((p) => !known.current.has(p)));
         if (cancelled) return;
         const fresh = infos.filter((i) => !known.current.has(i.path));
         fresh.forEach((i) => known.current.add(i.path));
@@ -113,7 +111,7 @@ export function ImportDialog({
     return () => {
       cancelled = true;
     };
-    // makeRow зависит от списков, которые не меняются за время диалога.
+    // makeRow depends on lists that don't change while the dialog is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceKey]);
 
@@ -127,10 +125,7 @@ export function ImportDialog({
   const needsUnlock = !overview.secureUnlocked && included.some((r) => isSecureTarget(r) || r.password.trim());
 
   const grouped = useMemo(
-    () =>
-      categories
-        .map((c) => ({ c, ps: projects.filter((p) => p.categoryId === c.id) }))
-        .filter((g) => g.ps.length > 0),
+    () => categories.map((c) => ({ c, ps: projects.filter((p) => p.categoryId === c.id) })).filter((g) => g.ps.length > 0),
     [categories, projects],
   );
 
@@ -141,7 +136,7 @@ export function ImportDialog({
     try {
       if (overview.secureConfigured) await api.secureUnlock(unlockPw);
       else {
-        if (unlockPw.length < 8) throw "Мастер-пароль должен быть не короче 8 символов";
+        if (unlockPw.length < 8) throw t("The master password must be at least 8 characters long");
         await api.secureSetup(unlockPw);
       }
       setUnlockPw("");
@@ -155,13 +150,13 @@ export function ImportDialog({
 
   const submit = async () => {
     setError(null);
-    if (!included.length) return setError("Ничего не выбрано");
+    if (!included.length) return setError(t("Nothing is selected"));
     for (const r of included) {
-      if (r.mode === "existing" && r.projectId == null) return setError(`${r.info.name}: выбери проект`);
-      if (r.mode === "new" && !r.newName.trim()) return setError(`${r.info.name}: укажи название проекта`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return setError(`${r.info.name}: укажи дату`);
+      if (r.mode === "existing" && r.projectId == null) return setError(t("{name}: choose a project", { name: r.info.name }));
+      if (r.mode === "new" && !r.newName.trim()) return setError(t("{name}: enter a project name", { name: r.info.name }));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return setError(t("{name}: enter a date", { name: r.info.name }));
     }
-    if (needsUnlock) return setError("Сначала открой секретный раздел");
+    if (needsUnlock) return setError(t("Unlock the secure section first"));
     const items: ImportItem[] = included.map((r) => ({
       path: r.info.path,
       projectId: r.mode === "existing" ? r.projectId : null,
@@ -188,7 +183,7 @@ export function ImportDialog({
 
   return (
     <Modal
-      title={"dir" in source ? "Импорт папки" : "Добавить в хранилище"}
+      title={"dir" in source ? t("Import folder") : t("Add to the vault")}
       size="wide"
       onClose={() => !busy && onClose()}
       closeOnBackdrop={false}
@@ -200,7 +195,7 @@ export function ImportDialog({
                 <div className="progress-label">
                   <span>{progress.label}</span>
                   <span>
-                    {Math.min(progress.index + 1, progress.count)} из {progress.count} · {Math.round(ratio * 100)}%
+                    {t("{i} of {n}", { i: Math.min(progress.index + 1, progress.count), n: progress.count })} · {Math.round(ratio * 100)}%
                   </span>
                 </div>
                 <ProgressBar value={ratio} />
@@ -208,14 +203,15 @@ export function ImportDialog({
             ) : error ? (
               <span className="error-text">{error}</span>
             ) : (
-              <span className="hint">Файлы копируются в хранилище, оригиналы остаются на месте.</span>
+              <span className="hint">{t("Files are copied into the vault; the originals stay where they are.")}</span>
             )}
           </div>
           <Button size="md" onClick={onClose} disabled={busy}>
-            Отмена
+            {t("Cancel")}
           </Button>
           <Button size="md" variant="primary" onClick={submit} disabled={busy || loading || !included.length} icon={busy ? <Spinner /> : undefined}>
-            Сохранить в хранилище{included.length ? ` (${included.length})` : ""}
+            {t("Save to the vault")}
+            {included.length ? ` (${included.length})` : ""}
           </Button>
         </>
       }
@@ -229,10 +225,10 @@ export function ImportDialog({
           <div className="row" style={{ alignItems: "center", marginBottom: 10 }}>
             <label className="check">
               <input type="checkbox" checked={allOn} onChange={(e) => setRows((rs) => rs.map((r) => ({ ...r, include: e.target.checked })))} />
-              {count(included.length, ITEM_FORMS)} · {formatSize(totalSize)}
+              {count(included.length, "item")} · {formatSize(totalSize)}
             </label>
             <span className="hint" style={{ marginLeft: "auto" }}>
-              Имя проекта, дата, версия и заметка взяты из названий — поправь, если нужно
+              {t("Project name, date, version and note are taken from the names — adjust them if needed")}
             </span>
           </div>
 
@@ -241,14 +237,14 @@ export function ImportDialog({
               <IconLock size={16} style={{ flex: "none" }} aria-hidden />
               <span style={{ flex: 1 }}>
                 {overview.secureConfigured
-                  ? "Часть файлов идёт в «Секретное» или с паролем — открой раздел:"
-                  : "Для секретных файлов и паролей нужен мастер-пароль — придумай его (от 8 символов):"}
+                  ? t("Some files go to Secure or have a password — unlock the section:")
+                  : t("Secure files and passwords need a master password — create one (8+ characters):")}
               </span>
               <div style={{ width: 220 }}>
-                <PasswordInput value={unlockPw} onChange={setUnlockPw} placeholder="Мастер-пароль" />
+                <PasswordInput value={unlockPw} onChange={setUnlockPw} placeholder={t("Master password")} />
               </div>
               <Button type="submit" size="md" disabled={unlocking || !unlockPw} icon={unlocking ? <Spinner /> : undefined}>
-                {overview.secureConfigured ? "Открыть" : "Создать"}
+                {overview.secureConfigured ? t("Unlock") : t("Create")}
               </Button>
             </form>
           )}
@@ -256,12 +252,12 @@ export function ImportDialog({
           {rows.map((r, i) => {
             const fileIcon = r.info.isDir ? <IconFolder size={16} /> : isArchive(r.info.format) ? <IconFileZip size={16} /> : <IconFile size={16} />;
             const meta = r.info.isDir
-              ? `папка · ${count(r.info.fileCount, FILE_FORMS)} · ${formatSize(r.info.size)}`
+              ? `${t("folder")} · ${count(r.info.fileCount, "file")} · ${formatSize(r.info.size)}`
               : `${r.info.format} · ${formatSize(r.info.size)}`;
             return (
               <div key={r.info.path} className={`irow ${r.include ? "" : "off"}`}>
                 <div className="irow-head">
-                  <input type="checkbox" checked={r.include} onChange={(e) => update(i, { include: e.target.checked })} aria-label="Импортировать" />
+                  <input type="checkbox" checked={r.include} onChange={(e) => update(i, { include: e.target.checked })} aria-label={t("Import")} />
                   {fileIcon}
                   <span className="irow-name" title={r.info.path}>
                     {r.info.name}
@@ -274,15 +270,13 @@ export function ImportDialog({
                       <select
                         value={r.mode === "new" ? "new" : String(r.projectId ?? "")}
                         onChange={(e) =>
-                          e.target.value === "new"
-                            ? update(i, { mode: "new" })
-                            : update(i, { mode: "existing", projectId: Number(e.target.value) })
+                          e.target.value === "new" ? update(i, { mode: "new" }) : update(i, { mode: "existing", projectId: Number(e.target.value) })
                         }
-                        aria-label="Проект"
+                        aria-label={t("Project")}
                       >
-                        <option value="new">＋ Новый проект</option>
+                        <option value="new">{t("＋ New project")}</option>
                         {grouped.map((g) => (
-                          <optgroup key={g.c.id} label={g.c.name}>
+                          <optgroup key={g.c.id} label={categoryName(g.c)}>
                             {g.ps.map((p) => (
                               <option key={p.id} value={p.id}>
                                 {p.name}
@@ -291,43 +285,52 @@ export function ImportDialog({
                           </optgroup>
                         ))}
                       </select>
-                      <input type="date" value={r.date} onChange={(e) => update(i, { date: e.target.value })} aria-label="Дата версии" />
-                      <input value={r.label} onChange={(e) => update(i, { label: e.target.value })} placeholder="Метка (v1.0)" aria-label="Метка версии" />
+                      <input type="date" value={r.date} onChange={(e) => update(i, { date: e.target.value })} aria-label={t("Version date")} />
+                      <input value={r.label} onChange={(e) => update(i, { label: e.target.value })} placeholder={t("Label (v1.0)")} aria-label={t("Version label")} />
                     </div>
                     {r.mode === "new" && (
                       <div className="irow-new" style={{ marginTop: 8 }}>
-                        <input value={r.newName} onChange={(e) => update(i, { newName: e.target.value })} placeholder="Название проекта" aria-label="Название нового проекта" />
-                        <select value={r.categoryId} onChange={(e) => update(i, { categoryId: Number(e.target.value) })} aria-label="Категория">
-                          {categories.map((c: Category) => (
+                        <input
+                          value={r.newName}
+                          onChange={(e) => update(i, { newName: e.target.value })}
+                          placeholder={t("Project name")}
+                          aria-label={t("New project name")}
+                        />
+                        <select value={r.categoryId} onChange={(e) => update(i, { categoryId: Number(e.target.value) })} aria-label={t("Category")}>
+                          {categories.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.secure ? `${c.name} (шифруется)` : c.name}
+                              {c.secure ? t("{name} (encrypted)", { name: categoryName(c) }) : categoryName(c)}
                             </option>
                           ))}
                         </select>
                       </div>
                     )}
                     <div className="irow-grid2">
-                      <input value={r.note} onChange={(e) => update(i, { note: e.target.value })} placeholder="Заметка" aria-label="Заметка" />
-                      <input value={r.tags} onChange={(e) => update(i, { tags: e.target.value })} placeholder="Теги через запятую" aria-label="Теги" />
+                      <input value={r.note} onChange={(e) => update(i, { note: e.target.value })} placeholder={t("Note")} aria-label={t("Note")} />
+                      <input value={r.tags} onChange={(e) => update(i, { tags: e.target.value })} placeholder={t("Tags, comma-separated")} aria-label={t("Tags")} />
                       <div style={{ display: "flex", gap: 6 }}>
-                        <button type="button" className={`toggle-chip ${r.starred ? "on" : ""}`} onClick={() => update(i, { starred: !r.starred })} title="Рабочая версия">
-                          <IconStar size={13} /> рабочая
+                        <button type="button" className={`toggle-chip ${r.starred ? "on" : ""}`} onClick={() => update(i, { starred: !r.starred })} title={t("Working version")}>
+                          <IconStar size={13} /> {t("working")}
                         </button>
                         {!r.info.isDir && isArchive(r.info.format) && (
                           <button
                             type="button"
                             className={`toggle-chip key ${r.showPw || r.password ? "on" : ""}`}
                             onClick={() => update(i, { showPw: !r.showPw })}
-                            title="Пароль от архива"
+                            title={t("Archive password")}
                           >
-                            <IconKey size={13} /> пароль
+                            <IconKey size={13} /> {t("password")}
                           </button>
                         )}
                       </div>
                     </div>
                     {r.showPw && (
-                      <div style={{ marginTop: 8, maxWidth: 360 }}>
-                        <PasswordInput value={r.password} onChange={(v) => update(i, { password: v })} placeholder="Пароль от архива — сохранится зашифрованным" />
+                      <div style={{ marginTop: 8, maxWidth: 380 }}>
+                        <PasswordInput
+                          value={r.password}
+                          onChange={(v) => update(i, { password: v })}
+                          placeholder={t("Archive password — saved encrypted")}
+                        />
                       </div>
                     )}
                   </>
