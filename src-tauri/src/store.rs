@@ -133,6 +133,13 @@ pub fn write_blob(root: &Path, blob: &str, dek: Option<&Key>, dest: &Path) -> Re
     if !src.exists() {
         return Err(tr!(format!("The file is missing from the vault ({})", src.display()), format!("Файл отсутствует в хранилище ({})", src.display())));
     }
+    // Никогда не перезаписываем существующий файл пользователя.
+    if dest.exists() {
+        return Err(tr!(
+            format!("Not overwriting an existing file: {}", dest.display()),
+            format!("Файл уже существует, перезаписывать не буду: {}", dest.display())
+        ));
+    }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -315,6 +322,19 @@ mod tests {
         assert!(!dest.exists(), "подменённый файл не должен выгрузиться");
         assert_eq!(leftovers(&out), 0, "временный файл убран");
         assert!(matches!(verify_blob(&root, &st.blob, None, &mut |_| {}), Check::Corrupted));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn export_never_overwrites_existing_files() {
+        let root = tmp_root();
+        let src = root.join("a.txt");
+        fs::write(&src, b"new content").unwrap();
+        let st = put_file(&root, &src, None, &mut |_| {}).unwrap();
+        let existing = root.join("user-file.txt");
+        fs::write(&existing, b"user's own data").unwrap();
+        assert!(write_blob(&root, &st.blob, None, &existing).is_err());
+        assert_eq!(fs::read(&existing).unwrap(), b"user's own data", "файл пользователя не тронут");
         let _ = fs::remove_dir_all(&root);
     }
 

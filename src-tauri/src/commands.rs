@@ -1574,7 +1574,9 @@ fn export_inner(app: &AppHandle, id: i64, dest_dir: &Path, op: &'static str) -> 
             }
             plan.push((f, p));
         }
-        fs::create_dir_all(&target)?;
+        // create_dir (а не create_dir_all) падает, если папка уже есть: так при
+        // ошибке ниже мы гарантированно удаляем только то, что создали сами.
+        fs::create_dir(&target)?;
         let written = (|| -> Res<()> {
             for (f, p) in &plan {
                 if f.is_dir {
