@@ -1,0 +1,11 @@
+# Единые переводы строк (LF) в репозитории, чтобы сборка на GitHub и у тебя видела одно и то же.
+* text=auto eol=lf
+
+# Бинарные файлы — без каких-либо преобразований.
+*.rar binary
+*.7z binary
+*.zip binary
+*.png binary
+*.ico binary
+*.icns binary
+*.woff2 binary
