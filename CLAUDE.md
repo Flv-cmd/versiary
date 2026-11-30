@@ -17,8 +17,10 @@ deduplication and an encrypted Secure section. User-facing overview, editions an
 - `src/` — React UI: `App.tsx`, `components/`, `i18n.ts` + `i18n-ru.ts` (translations), `parse.ts` (file-name parsing),
   `format.ts`, `api.ts` (invoke wrappers), `types.ts`.
 - `tests/` — Node tests (`node --test`): file-name parsing and translation completeness.
+- `scripts/build-installer.ps1` — release build (`npm run build:installer`); remaps local paths out of the exe.
 - `scripts/package-portable.ps1` — builds the portable zip from the release exe.
-- `docs/releases-repo-README.md` — README for the public releases repository.
+- `scripts/third-party-notices.mjs` — regenerates `THIRD-PARTY-NOTICES.md` (run after any dependency change).
+- `LICENSE` — MIT, copyright "Flv-cmd". The repository `Flv-cmd/versiary` is public: code and releases together.
 
 ## Commands
 
@@ -36,6 +38,11 @@ Outputs: `src-tauri/target/release/bundle/nsis/Versiary_<v>_x64-setup.exe` and
 Windows shell notes: `cargo` may be missing from PATH in agent shells (prepend `%USERPROFILE%\.cargo\bin`). Git Bash's
 `tar` is GNU tar; use `C:\Windows\System32\tar.exe` (bsdtar) for zip/7z. Version is set in three places:
 `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json`.
+
+**Privacy (public repository).** Commits are authored as `Flv-cmd` with the GitHub noreply address and dated in UTC:
+commit with `TZ=UTC` (Git Bash) or `$env:TZ='UTC'` (PowerShell) so no local time zone gets into the history. Never
+put real names, e-mails, local paths or account names into code, docs, commit messages or build metadata. Release
+builds go through `scripts/build-installer.ps1` (a bare `npx tauri build` would embed `C:\Users\<account>\...` paths).
 
 ## Rules that must hold
 
@@ -73,7 +80,7 @@ the Chrome DevTools Protocol (`/json/list` → WebSocket → `Runtime.evaluate` 
 Checklist used for 0.1.0:
 - Installer: `setup.exe /S` → files in `%LOCALAPPDATA%\Versiary`, HKCU uninstall key, shortcuts; English welcome; import;
   switch to Russian; restart keeps settings; upgrade over a running app (build a second installer with
-  `npx tauri build --config <json with {"version":"x.y.z"}>`) keeps data, language, theme and the master password;
+  `npm run build:installer -- --config <json with {"version":"x.y.z"}>`) keeps data, language, theme and the master password;
   `uninstall.exe /S` keeps vault and settings; reinstall reopens the vault.
 - Worst case: install with `/S /D=<folder full of user files>`, uninstall with `/S /DELETEAPPDATA` — every user file must
   survive (the uninstaller deletes only `Versiary.exe`, `uninstall.exe` and its own shortcuts).
@@ -82,10 +89,12 @@ Checklist used for 0.1.0:
 
 ## Release process
 
-1. Bump the version (three files), run `npm test` and `cargo test --lib`, then `npm run build:all`.
-2. Run the end-to-end checklist above on the built files.
-3. Tag `vX.Y.Z` in the code repository.
-4. `gh release create vX.Y.Z` in the public repository with both files and their SHA-256 in the notes.
+1. Bump the version (three files), run `npm test` and `cargo test --lib`, regenerate `THIRD-PARTY-NOTICES.md` if
+   dependencies changed, then `npm run build:all`.
+2. Run the end-to-end checklist above on the built files; check that the exe contains no `C:\Users\` paths.
+3. Tag `vX.Y.Z` (annotated, `TZ=UTC`) and push it to `Flv-cmd/versiary`.
+4. `gh release create vX.Y.Z --repo Flv-cmd/versiary` with both files and their SHA-256 in the notes.
 
-Known: builds are not code-signed yet (SmartScreen warns on first run). The release exe in `target/release` is patched
+Known: builds are not code-signed — the owner decided against signing (2026-11-29); SmartScreen warns on first run and
+the README tells users how to get past it. The release exe in `target/release` is patched
 with the NSIS bundle type — keep this in mind when adding an updater (the portable edition must not self-update via NSIS).

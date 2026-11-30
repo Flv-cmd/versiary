@@ -1,7 +1,9 @@
 [package]
 name = "versiary"
 version = "0.1.0"
-description = "Versiary — хранилище версий и бэкапов"
+description = "Versiary — a vault for versions and backups"
+license = "MIT"
+repository = "https://github.com/Flv-cmd/versiary"
 edition = "2021"
 
 [lib]

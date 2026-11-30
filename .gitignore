@@ -4,10 +4,10 @@ src-tauri/target/
 src-tauri/gen/
 *.log
 
-# Собранные программы в корне проекта (их место — релизы на GitHub)
+# Built programs in the project root (they belong in GitHub releases)
 /*.exe
 
-# Ключи подписи обновлений и прочие секреты — никогда в репозиторий
+# Update-signing keys and other secrets — never in the repository
 *.key
 *.key.pub
 .env
