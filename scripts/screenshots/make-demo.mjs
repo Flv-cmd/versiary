@@ -72,10 +72,9 @@ pack("portfolio-site backup 03.03.2026 (new gallery).zip", site2);
 pack("portfolio-site backup 18.05.2026 (before redesign, working).zip", site3);
 pack("portfolio-site backup 02.09.2026 (redesign).zip", site4);
 
-const save = (n) => ({ "slot1.sav": 1_420_000 + n, "slot2.sav": 1_388_000 + n, "settings.ini": "[video]\nresolution=2560x1440\nvsync=on\n", "screenshots/last.png": 920_000 });
-pack("Skyforge saves 14.02.2026 (act 2).zip", save(0));
-pack("Skyforge saves 02.04.2026 (boss fight).zip", { ...save(4096), "slot3.sav": 1_402_000 });
-pack("Skyforge saves 30.04.2026 (100% complete).zip", { ...save(9000), "slot3.sav": 1_455_000, "achievements.dat": 24_000 });
+// Dropped through the real import dialog by shots.mjs (the "import" screenshot).
+pack("Holiday photos 14.08.2026 (Italy).zip", Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`IMG_${5100 + i}.jpg`, 3_100_000 + i * 61_000])));
+put(out, { "Budget 2026 v3 (final).xlsx": 86_000, "Wedding video 12.06.2026.mp4": 12_400_000 });
 
 const ext = (v, extra = {}) => ({
   "manifest.json": JSON.stringify({ manifest_version: 3, name: "Tab Cleaner", version: v, permissions: ["tabs", "storage"] }, null, 2),

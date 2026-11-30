@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 
 export async function connect(port = 9333) {
   const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const page = list.find((t) => t.type === "page");
+  const page = list.find((t) => t.type === "page" && t.url.startsWith("http://tauri.localhost")) ?? list.find((t) => t.type === "page");
   if (!page) throw new Error("no page target");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });

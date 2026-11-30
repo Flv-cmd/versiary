@@ -80,7 +80,7 @@ render("banner", 2000, 1080, `
 <div class="bg"></div>
 <div style="position:absolute;left:0;right:0;top:70px;display:flex;flex-direction:column;align-items:center;gap:18px">
   <div class="brand"><img src="${iconData}" width="96" height="96"><span class="name" style="font-size:84px">Versiary</span></div>
-  <div class="tag" style="font-size:32px">A vault for your backups, game saves and file versions</div>
+  <div class="tag" style="font-size:32px">A vault for your backups and file versions</div>
   <div class="pills" style="margin-top:6px"><span class="pill">Free &amp; open source</span><span class="pill">Windows 10 / 11</span><span class="pill">Works offline</span><span class="pill">English · Русский</span></div>
 </div>
 ${win("main-dark.png", true, "position:absolute;width:1180px;left:150px;top:395px;transform:rotate(-1.2deg)")}
@@ -92,7 +92,7 @@ render("social-preview", 1280, 640, `
 <div class="bg"></div>
 <div style="position:absolute;left:72px;top:150px;width:560px;display:flex;flex-direction:column;gap:22px">
   <div class="brand" style="gap:18px"><img src="${iconData}" width="84" height="84"><span class="name" style="font-size:68px">Versiary</span></div>
-  <div class="tag" style="font-size:30px;line-height:1.3">A vault for your backups, game saves and file versions</div>
+  <div class="tag" style="font-size:30px;line-height:1.3">A vault for your backups and file versions</div>
   <div class="pills"><span class="pill" style="font-size:17px">Free &amp; open source</span><span class="pill" style="font-size:17px">Windows</span></div>
 </div>
 ${win("main-light.png", false, "position:absolute;width:820px;left:640px;top:96px")}

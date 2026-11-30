@@ -119,8 +119,11 @@ export function parseName(name: string, isDir: boolean, lang: "en" | "ru" = "en"
   const tags: string[] = [];
   if (new RegExp(`(?<![\\p{L}])(?:до|before|pre)[\\s-]+(?:${CLAUDE})`, "iu").test(all)) tags.push(lang === "ru" ? "до Claude" : "before Claude");
   else if (new RegExp(CLAUDE, "iu").test(all)) tags.push("Claude");
-  // "final" is a label only outside the brackets or as the whole note: "(before final boss)" stays a plain note.
-  const finalNote = notes.some((n) => /^(?:final|финал)(?:\s+(?:version|версия))?$/iu.test(n));
+  // "final" is a label only outside the brackets or as the whole note: "(before final boss)" stays a plain note,
+  // while "(final)" becomes the label and leaves no duplicate note.
+  const isFinalNote = (n: string) => /^(?:final|финал)(?:\s+(?:version|версия))?$/iu.test(n);
+  const finalNote = notes.some(isFinalNote);
+  if (finalNote) notes.splice(0, notes.length, ...notes.filter((n) => !isFinalNote(n)));
   if (W("final|финал").test(rest) || finalNote) label = label ? `${label} final` : "final";
   const starred = /работает|рабочая|рабочий|working|stable|стабильн/iu.test(all);
 

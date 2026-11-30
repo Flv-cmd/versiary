@@ -1894,6 +1894,20 @@ pub struct VerifyReport {
     orphans_removed: usize,
 }
 
+/// Text from the Windows clipboard for the app's own "Paste" menu item. The WebView's clipboard API
+/// would show a browser permission prompt instead. Empty when the clipboard holds no text.
+#[tauri::command]
+pub fn read_clipboard_text() -> Res<String> {
+    #[cfg(windows)]
+    {
+        Ok(clipboard_win::get_clipboard_string().unwrap_or_default())
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(String::new())
+    }
+}
+
 /// Пересчитывает контрольные суммы всех файлов хранилища и убирает объекты,
 /// на которые не ссылается ни одна версия (остатки прерванного импорта).
 #[tauri::command]

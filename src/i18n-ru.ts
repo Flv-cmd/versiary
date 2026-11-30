@@ -30,7 +30,6 @@ export const RU: Record<string, string> = {
   "Project": "Проект",
   "Category": "Категория",
   "Note": "Заметка",
-  "Tags": "Теги",
   "Label": "Метка",
   "Password": "Пароль",
   "Repeat": "Ещё раз",
@@ -55,6 +54,15 @@ export const RU: Record<string, string> = {
   "Search the vault": "Поиск по хранилищу",
   "All": "Всё",
   "Import folder": "Импорт папки",
+  "Add {n}": "Добавить {n}",
+  "Add": "Добавить",
+  "new": "новый",
+  "Remove": "Убрать",
+  "Cut": "Вырезать",
+  "Paste": "Вставить",
+  "Select all": "Выделить всё",
+  "Some files go to Secure — unlock the section:": "Часть файлов идёт в «Секретное» — открой раздел:",
+  "Secure files need a master password — create one (8+ characters):": "Для секретных файлов нужен мастер-пароль — придумай его (от 8 символов):",
   "Settings": "Настройки",
   "saved {size}": "сэкономлено {size}",
 
@@ -203,29 +211,11 @@ export const RU: Record<string, string> = {
 
   // Import dialog
   "The master password must be at least 8 characters long": "Мастер-пароль должен быть не короче 8 символов",
-  "Nothing is selected": "Ничего не выбрано",
-  "{name}: choose a project": "{name}: выбери проект",
   "{name}: enter a project name": "{name}: укажи название проекта",
-  "{name}: enter a date": "{name}: укажи дату",
   "Unlock the secure section first": "Сначала открой секретный раздел",
   "Add to the vault": "Добавить в хранилище",
   "{i} of {n}": "{i} из {n}",
-  "Files are copied into the vault; the originals stay where they are.": "Файлы копируются в хранилище, оригиналы остаются на месте.",
-  "Save to the vault": "Сохранить в хранилище",
-  "Project name, date, version and note are taken from the names — adjust them if needed":
-    "Имя проекта, дата, версия и заметка взяты из названий — поправь, если нужно",
-  "Some files go to Secure or have a password — unlock the section:": "Часть файлов идёт в «Секретное» или с паролем — открой раздел:",
-  "Secure files and passwords need a master password — create one (8+ characters):":
-    "Для секретных файлов и паролей нужен мастер-пароль — придумай его (от 8 символов):",
-  "＋ New project": "＋ Новый проект",
-  "Label (v1.0)": "Метка (v1.0)",
-  "Version label": "Метка версии",
   "Project name": "Название проекта",
-  "New project name": "Название нового проекта",
-  "{name} (encrypted)": "{name} (шифруется)",
-  "Working version": "Рабочая версия",
-  "password": "пароль",
-  "Archive password — saved encrypted": "Пароль от архива — сохранится зашифрованным",
 
   // Search
   "Projects": "Проекты",

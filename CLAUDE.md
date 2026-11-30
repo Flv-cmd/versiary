@@ -1,6 +1,6 @@
 # Versiary — notes for Claude Code
 
-Versiary is a Windows desktop app (Tauri 2 + React 19 + Rust) that keeps backups, game saves and file versions in a
+Versiary is a Windows desktop app (Tauri 2 + React 19 + Rust) that keeps backups and file versions in a
 "vault": projects with a version timeline, notes, tags, archive browsing (zip/7z/rar), version comparison, content
 deduplication and an encrypted Secure section. User-facing overview, editions and compatibility rules: `README.md`.
 

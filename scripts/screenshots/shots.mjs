@@ -39,7 +39,7 @@ await theme("light");
 if (want("main-light")) { await nav("All"); await top(); await c.shot(dir + "main-light.png"); }
 
 if (want("import")) {
-  const files = ["14.02.2026 (act 2)", "02.04.2026 (boss fight)", "30.04.2026 (100% complete)"].map((s) => `V:\\Backups\\Skyforge saves ${s}.zip`);
+  const files = ["Holiday photos 14.08.2026 (Italy).zip", "Budget 2026 v3 (final).xlsx", "Wedding video 12.06.2026.mp4"].map((s) => `V:\\Backups\\${s}`);
   await nav("All");
   await c.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: files, position: { x: 640, y: 400 } } });
   await c.wait(2000);

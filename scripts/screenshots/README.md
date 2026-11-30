@@ -8,7 +8,7 @@ headless Microsoft Edge. To redo them after a UI change (PowerShell, from an emp
    unchanged files are identical between versions).
 3. Unzip the portable build to `V:\` and start it with DevTools:
    `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333'; Start-Process V:\Versiary\Versiary.exe`
-4. Fill the vault: `node populate.mjs`, then `node populate2.mjs` (the Skyforge saves are imported later through the
+4. Fill the vault: `node populate.mjs`, then `node populate2.mjs` (three more files are added later through the
    real drag-and-drop dialog).
 5. Screenshots (1280×800 at 2×, into `W\shots`): `node shots.mjs import`, then `node shots.mjs` for the rest.
 6. Frames, banner and social preview: copy `src-tauri/app-icon.svg` to `W\art\icon.svg`, then

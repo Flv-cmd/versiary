@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Versiary — a vault for your backups, game saves and file versions" width="100%">
+  <img src="docs/images/banner.png" alt="Versiary — a vault for your backups and file versions" width="100%">
 </p>
 
 <p align="center">
@@ -15,21 +15,21 @@
   &nbsp;·&nbsp; <a href="#building-from-source">Build from source</a>
 </p>
 
-Versiary keeps your backups, game saves and file versions organized by project — with a version timeline, notes,
-tags, comparison and an encrypted section for private things. Everything stays on your computer: no account, no cloud,
-no tracking.
+Versiary keeps your backups and file versions organized by project — documents, photos, videos, website and code
+projects, archives, anything you want to keep several versions of. With a version timeline, notes, tags, comparison
+and an encrypted section for private things. Everything stays on your computer: no account, no cloud, no tracking.
 
 The interface is in English by default; Russian can be selected in **Settings → Language**.
 
 ## Features
 
-### Drop files in — names are read for you
+### Drop files in — that's it
 
-Drag archives or folders onto the window. Versiary reads the project name, date, version and note from the file name
-(`Skyforge saves 14.02.2026 (act 2).zip` → project *Skyforge saves*, February 14, note *act 2*) and suggests a category.
-Adjust anything before saving. The originals are only read, never moved or changed.
+Drag files or folders onto the window and check which project each one goes to. The date, version and note are read
+from the file name (`Holiday photos 14.08.2026 (Italy).zip` → project *Holiday photos*, August 14, note *Italy*);
+you can change them later in the version card. The originals are only read, never moved or changed.
 
-![Import dialog with names parsed automatically](docs/images/import.png)
+![Adding files: one line per file](docs/images/import.png)
 
 ### Every version on a timeline
 

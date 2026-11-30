@@ -68,4 +68,5 @@ export const api = {
     invoke<void>("secure_change_password", { oldPassword, newPassword }),
 
   verify: () => invoke<VerifyReport>("verify_integrity"),
+  readClipboardText: () => invoke<string>("read_clipboard_text"),
 };
