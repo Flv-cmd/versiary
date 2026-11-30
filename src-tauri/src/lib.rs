@@ -213,6 +213,7 @@ pub fn run() {
             commands::secure_change_password,
             commands::verify_integrity,
             commands::read_clipboard_text,
+            commands::open_release_page,
         ])
         .build(tauri::generate_context!())
         .expect("failed to start the application");

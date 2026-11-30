@@ -1894,6 +1894,25 @@ pub struct VerifyReport {
     orphans_removed: usize,
 }
 
+/// Opens a Versiary release page in the default browser (the "Download" button of the update notice).
+/// Only github.com/Flv-cmd/versiary/releases/… pages are allowed.
+#[tauri::command]
+pub fn open_release_page(url: String) -> Res<()> {
+    if !is_release_page(&url) {
+        return fail(tr!("This link is not a Versiary release page", "Это не страница релиза Versiary"));
+    }
+    tauri_plugin_opener::open_url(&url, None::<&str>)?;
+    Ok(())
+}
+
+fn is_release_page(url: &str) -> bool {
+    const PREFIX: &str = "https://github.com/Flv-cmd/versiary/releases/";
+    url.starts_with(PREFIX)
+        && url.len() <= 200
+        && !url.contains("..")
+        && url[PREFIX.len()..].chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '-' | '_'))
+}
+
 /// Text from the Windows clipboard for the app's own "Paste" menu item. The WebView's clipboard API
 /// would show a browser permission prompt instead. Empty when the clipboard holds no text.
 #[tauri::command]
@@ -2012,6 +2031,23 @@ pub async fn verify_integrity(app: AppHandle) -> Res<VerifyReport> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_page_links_are_restricted() {
+        assert!(is_release_page("https://github.com/Flv-cmd/versiary/releases/tag/v0.1.3"));
+        assert!(is_release_page("https://github.com/Flv-cmd/versiary/releases/latest"));
+        for bad in [
+            "https://github.com/Flv-cmd/versiary",
+            "http://github.com/Flv-cmd/versiary/releases/tag/v1",
+            "https://github.com/Flv-cmd/versiary/releases/../../evil/repo",
+            "https://github.com/Flv-cmd/versiary/releases/tag/v1?x=1",
+            "https://github.com/Flv-cmd/versiary/releases/tag/v1 & calc",
+            "https://github.com.evil.example/Flv-cmd/versiary/releases/tag/v1",
+            "file:///C:/Windows/System32/calc.exe",
+        ] {
+            assert!(!is_release_page(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn safe_rel_blocks_traversal() {

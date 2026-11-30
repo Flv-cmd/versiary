@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getVersion } from "@tauri-apps/api/app";
-import { IconFolderOpen, IconLock, IconReplace, IconShieldCheck } from "@tabler/icons-react";
+import { IconDownload, IconFolderOpen, IconLock, IconRefresh, IconReplace, IconShieldCheck } from "@tabler/icons-react";
 import { api, errText } from "../api";
 import type { AppStatus, Overview, VerifyReport } from "../types";
 import { formatSize } from "../format";
 import { t, type Lang } from "../i18n";
 import { Button, Field, PasswordInput, ProgressBar, Spinner, useProgress, useToast } from "../ui";
 import { loadTheme, saveTheme, type Theme } from "../theme";
+import { autoCheckEnabled, checkForUpdate, setAutoCheck, type UpdateInfo } from "../updates";
 
 /** Language names are shown in their own language. */
 const LANGUAGES: [Lang, string][] = [["en", "English"], ["ru", "Русский"]]; // i18n-ignore
@@ -39,9 +40,28 @@ export function Settings({
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
 
+  const [checking, setChecking] = useState(false);
+  const [autoUpdates, setAutoUpdates] = useState(autoCheckEnabled());
+  const [updateResult, setUpdateResult] = useState<
+    { kind: "latest" } | { kind: "error" } | { kind: "newer"; info: UpdateInfo } | null
+  >(null);
+
   useEffect(() => {
     getVersion().then(setVersion).catch(() => {});
   }, []);
+
+  const checkUpdates = async () => {
+    setChecking(true);
+    setUpdateResult(null);
+    try {
+      const r = await checkForUpdate();
+      setUpdateResult(r.newer ? { kind: "newer", info: r.latest } : { kind: "latest" });
+    } catch {
+      setUpdateResult({ kind: "error" });
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const saved = Math.max(0, overview.originalSize - overview.storedSize);
 
@@ -247,6 +267,37 @@ export function Settings({
           },
           t("Theme"),
         )}
+      </div>
+
+      <div className="card">
+        <h3>{t("Updates")}</h3>
+        <p>{t("You have version {v}. Versiary asks GitHub only for the number of the latest version; nothing about you or your files is sent.", { v: version })}</p>
+        <div className="row" style={{ alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <Button icon={checking ? <Spinner /> : <IconRefresh size={14} />} onClick={checkUpdates} disabled={checking}>
+            {t("Check for updates")}
+          </Button>
+          {updateResult?.kind === "latest" && <span className="hint">{t("You have the latest version.")}</span>}
+          {updateResult?.kind === "error" && <span className="error-text">{t("Couldn't check for updates — check the internet connection.")}</span>}
+          {updateResult?.kind === "newer" && (
+            <>
+              <span>{t("Versiary {v} is available", { v: updateResult.info.version })}</span>
+              <Button variant="primary" icon={<IconDownload size={14} />} onClick={() => api.openReleasePage(updateResult.info.url).catch((e) => toast(errText(e), "error"))}>
+                {t("Download")}
+              </Button>
+            </>
+          )}
+        </div>
+        <label className="check" style={{ marginTop: 10 }}>
+          <input
+            type="checkbox"
+            checked={autoUpdates}
+            onChange={(e) => {
+              setAutoCheck(e.target.checked);
+              setAutoUpdates(e.target.checked);
+            }}
+          />
+          {t("Check for updates automatically (once a day)")}
+        </label>
       </div>
 
       <div className="card">

@@ -69,4 +69,5 @@ export const api = {
 
   verify: () => invoke<VerifyReport>("verify_integrity"),
   readClipboardText: () => invoke<string>("read_clipboard_text"),
+  openReleasePage: (url: string) => invoke<void>("open_release_page", { url }),
 };

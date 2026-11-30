@@ -86,7 +86,10 @@ changes.
 PC". Click **More info → Run anyway**. Each release lists the SHA-256 of its files, so you can check that your download
 is the original: `Get-FileHash .\Versiary_<version>_x64-setup.exe`.
 
-**Privacy.** Versiary works offline. It doesn't send any information to other computers or servers.
+**Privacy and updates.** Versiary works offline. The only thing it sends over the network is an update check: at
+most once a day it asks GitHub for the number of the latest version — nothing about you or your files is sent. When a
+new version is out, a line at the top of the window offers to download it; installing stays your choice. You can check
+by hand or turn the automatic check off in **Settings → Updates**.
 
 ## How the vault works
 

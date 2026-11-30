@@ -14,6 +14,10 @@ deduplication and an encrypted Secure section. User-facing overview, editions an
 - `src-tauri/src/crypto.rs` — Argon2id KEK → wrapped DEK; chunked XChaCha20-Poly1305 (marker `VLTS1`).
 - `src-tauri/src/archive.rs` — zip/7z/rar listing without extraction (cp866 zip names, entry limit, panic guard).
 - `src-tauri/src/db.rs` — SQLite schema, `SCHEMA_VERSION`, step-by-step `migrate()`, migration tests.
+- `src/updates.ts` + `src/version.ts` — update check: the WebView fetches
+  `api.github.com/repos/Flv-cmd/versiary/releases/latest` (allowed by `connect-src` in the CSP) at most once a day
+  (prefs in localStorage `versiary-updates`); `UpdateBar` shows the notice, Settings → Updates has the button; the
+  `open_release_page` command opens only `github.com/Flv-cmd/versiary/releases/…` in the browser. No auto-install.
 - `src/` — React UI: `App.tsx`, `components/`, `i18n.ts` + `i18n-ru.ts` (translations), `parse.ts` (file-name parsing),
   `format.ts`, `api.ts` (invoke wrappers), `types.ts`.
 - `tests/` — Node tests (`node --test`): file-name parsing and translation completeness.
@@ -49,6 +53,10 @@ builds go through `scripts/build-installer.ps1` (a bare `npx tauri build` would 
 
 ## Rules that must hold
 
+**Network**
+- The only network request is the update check (version number from GitHub). Never send user data, file names,
+  paths or telemetry; don't widen `connect-src` beyond `https://api.github.com`.
+
 **Data safety**
 - Originals are only ever opened for reading; nothing outside the vault is deleted. The only deletions allowed are:
   objects inside the vault (ids validated by `store::blob_path`), the app's own temp files (`*.part`,
@@ -83,7 +91,8 @@ the Chrome DevTools Protocol (`/json/list` → WebSocket → `Runtime.evaluate` 
 Checklist used for 0.1.0:
 - Installer: `setup.exe /S` → files in `%LOCALAPPDATA%\Versiary`, HKCU uninstall key, shortcuts; English welcome; import;
   switch to Russian; restart keeps settings; upgrade over a running app (build a second installer with
-  `npm run build:installer -- --config <json with {"version":"x.y.z"}>`) keeps data, language, theme and the master password;
+  a temporary "version" in tauri.conf.json — `--config` did not change the version in the 2026-11-30 test, and Windows
+  PowerShell 5.1 drops the `--` of `npm run … -- …`) keeps data, language, theme and the master password;
   `uninstall.exe /S` keeps vault and settings; reinstall reopens the vault.
 - Worst case: install with `/S /D=<folder full of user files>`, uninstall with `/S /DELETEAPPDATA` — every user file must
   survive (the uninstaller deletes only `Versiary.exe`, `uninstall.exe` and its own shortcuts).
@@ -97,6 +106,7 @@ Checklist used for 0.1.0:
 2. Run the end-to-end checklist above on the built files; check that the exe contains no `C:\Users\` paths.
 3. Tag `vX.Y.Z` (annotated, `TZ=UTC`) and push it to `Flv-cmd/versiary`.
 4. `gh release create vX.Y.Z --repo Flv-cmd/versiary` with both files and their SHA-256 in the notes.
+   Keep it `--latest` and the tag in `vX.Y.Z` form: installed apps learn about the release from `releases/latest`.
 
 Known: builds are not code-signed — the owner decided against signing (2026-11-29); SmartScreen warns on first run and
 the README tells users how to get past it. The release exe in `target/release` is patched

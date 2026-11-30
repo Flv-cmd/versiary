@@ -18,6 +18,8 @@ import { Settings } from "./components/Settings";
 import { SecureGate } from "./components/SecureGate";
 import { GlobalProgress } from "./components/GlobalProgress";
 import { CategoryDialog, ProjectDialog } from "./components/ProjectDialog";
+import { UpdateBar } from "./components/UpdateBar";
+import { autoCheck, type UpdateInfo } from "./updates";
 
 const ACTIVITY_PING_MS = 60 * 1000;
 
@@ -39,6 +41,12 @@ export default function App() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dragging, setDragging] = useState(false);
   const [rev, setRev] = useState(0);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+
+  // Update check on start (at most once a day, can be turned off in Settings).
+  useEffect(() => {
+    autoCheck().then(setUpdate).catch(() => {});
+  }, []);
 
   // The language lives in App state: changing it re-renders the whole interface.
   setCurrentLang(lang);
@@ -277,7 +285,10 @@ export default function App() {
         onNewCategory={() => setDialog({ kind: "newCategory" })}
         onImportFolder={importFolder}
       />
-      <main className="main">{content}</main>
+      <main className="main">
+        {update && <UpdateBar update={update} onHide={() => setUpdate(null)} />}
+        {content}
+      </main>
 
       {dragging && !importSource && (
         <div className="drag-overlay">
