@@ -119,7 +119,9 @@ export function parseName(name: string, isDir: boolean, lang: "en" | "ru" = "en"
   const tags: string[] = [];
   if (new RegExp(`(?<![\\p{L}])(?:до|before|pre)[\\s-]+(?:${CLAUDE})`, "iu").test(all)) tags.push(lang === "ru" ? "до Claude" : "before Claude");
   else if (new RegExp(CLAUDE, "iu").test(all)) tags.push("Claude");
-  if (W("final|финал").test(all)) label = label ? `${label} final` : "final";
+  // "final" is a label only outside the brackets or as the whole note: "(before final boss)" stays a plain note.
+  const finalNote = notes.some((n) => /^(?:final|финал)(?:\s+(?:version|версия))?$/iu.test(n));
+  if (W("final|финал").test(rest) || finalNote) label = label ? `${label} final` : "final";
   const starred = /работает|рабочая|рабочий|working|stable|стабильн/iu.test(all);
 
   // Проект — текст до первой метки (даты или версии), без служебных слов.
