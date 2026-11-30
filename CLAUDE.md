@@ -20,6 +20,9 @@ deduplication and an encrypted Secure section. User-facing overview, editions an
 - `scripts/build-installer.ps1` — release build (`npm run build:installer`); remaps local paths out of the exe.
 - `scripts/package-portable.ps1` — builds the portable zip from the release exe.
 - `scripts/third-party-notices.mjs` — regenerates `THIRD-PARTY-NOTICES.md` (run after any dependency change).
+- `scripts/screenshots/` — demo data + CDP screenshots + headless-Edge framing for `docs/images/` (see its README).
+- `src-tauri/app-icon.svg` — the icon source (`npx tauri icon` → `src-tauri/icons/`, keep only the existing files);
+  `src/assets/logo.svg` is the same picture used in the sidebar.
 - `LICENSE` — MIT, copyright "Flv-cmd". The repository `Flv-cmd/versiary` is public: code and releases together.
 
 ## Commands

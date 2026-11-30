@@ -1,5 +1,6 @@
+import logo from "../assets/logo.svg";
 import { useEffect, useRef, useState } from "react";
-import { IconArchive, IconFolderPlus, IconLayoutGrid, IconLock, IconLockOpen, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconFolderPlus, IconLayoutGrid, IconLock, IconLockOpen, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import type { Overview, View } from "../types";
 import { AppIcon } from "../icons";
 import { formatSize } from "../format";
@@ -57,7 +58,7 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <IconArchive size={18} aria-hidden />
+        <img className="brand-logo" src={logo} alt="" aria-hidden />
         Versiary
       </div>
 

@@ -1,15 +1,74 @@
-# Versiary — a vault for versions and backups
+<p align="center">
+  <img src="docs/images/banner.png" alt="Versiary — a vault for your backups, game saves and file versions" width="100%">
+</p>
 
-Versiary is a Windows app that keeps your backups, game saves and file versions organized by project — with a version
-timeline, notes, tags, comparison and an encrypted section for private things.
+<p align="center">
+  <a href="https://github.com/Flv-cmd/versiary/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Flv-cmd/versiary?style=flat-square&color=2557d6&label=release"></a>
+  <a href="https://github.com/Flv-cmd/versiary/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Flv-cmd/versiary/total?style=flat-square&color=2557d6"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2557d6?style=flat-square"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-2557d6?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Flv-cmd/versiary/releases/latest"><b>⬇ Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="#features">Features</a>
+  &nbsp;·&nbsp; <a href="#building-from-source">Build from source</a>
+</p>
+
+Versiary keeps your backups, game saves and file versions organized by project — with a version timeline, notes,
+tags, comparison and an encrypted section for private things. Everything stays on your computer: no account, no cloud,
+no tracking.
 
 The interface is in English by default; Russian can be selected in **Settings → Language**.
 
-Versiary is free and open source under the [MIT License](LICENSE).
+## Features
+
+### Drop files in — names are read for you
+
+Drag archives or folders onto the window. Versiary reads the project name, date, version and note from the file name
+(`Skyforge saves 14.02.2026 (act 2).zip` → project *Skyforge saves*, February 14, note *act 2*) and suggests a category.
+Adjust anything before saving. The originals are only read, never moved or changed.
+
+![Import dialog with names parsed automatically](docs/images/import.png)
+
+### Every version on a timeline
+
+Each project keeps its versions in order, with labels, notes, tags and a "working" mark for the ones you can trust.
+Identical files are stored once (SHA-256 deduplication) and checked again on export.
+
+![Project timeline in the dark theme](docs/images/project-dark.png)
+
+### See what changed
+
+Compare any two versions file by file: what was added, removed or changed, with sizes.
+
+![Comparing two versions of a website backup](docs/images/compare.png)
+
+### Look inside archives without extracting
+
+Browse zip, 7z and rar archives right in the vault. Old Windows zip names in the cp866 encoding are shown correctly.
+
+![Contents of a zip archive](docs/images/contents.png)
+
+### Find any file, even inside archives
+
+Search covers project names, version labels, notes and tags, and the files inside stored archives and folders. The
+Secure section is never searched.
+
+![Search results showing files inside archives](docs/images/search.png)
+
+### A locked section for private things
+
+Recovery codes, password exports and other secrets go to the Secure section. Files, names, notes and tags there are
+encrypted with XChaCha20-Poly1305; the key comes from your master password via Argon2id. The section locks itself
+after 15 minutes of inactivity and on exit, and decrypted temporary copies are deleted.
+
+![Secure section in the dark theme](docs/images/secure-dark.png)
 
 ## Download
 
-Get the latest version on the [Releases](../../releases) page. Two editions are available:
+Get the latest version on the [Releases](https://github.com/Flv-cmd/versiary/releases/latest) page. Two editions are
+available:
 
 | Edition | File | Where settings live | Good for |
 |---|---|---|---|
@@ -29,22 +88,12 @@ is the original: `Get-FileHash .\Versiary_<version>_x64-setup.exe`.
 
 **Privacy.** Versiary works offline. It doesn't send any information to other computers or servers.
 
-## How it works
+## How the vault works
 
 - **The vault** is a single folder (an HDD is a good place): `vault.db` (SQLite with the descriptions), `objects/`
   (files) and `sealed/` (encrypted files). Copying this folder to another drive is a complete backup.
-- Files are copied **as they are**: a zip stays a zip, a folder stays a folder. Originals are never touched on import.
-- **Content deduplication**: a file with the same SHA-256 is stored once; the hash is verified again on export.
-- **Archive contents** (zip, 7z, rar) are read without extracting, so you can browse and compare versions. Zip names in
-  the old Windows cp866 encoding are decoded correctly.
-- **Secure section**: files, names, notes, labels, tags, formats and project descriptions are encrypted with
-  XChaCha20-Poly1305; the key is derived from the master password with Argon2id. The version date and size stay
-  visible. The section locks after 15 minutes of inactivity and on exit; decrypted temporary copies are deleted then.
-- **Smart import**: file names are parsed automatically — project, date, version, note in brackets, tags
-  (e.g. `mylinks backup 20.01.2026 (before claude, working).zip` → project *mylinks*, 2026-01-20, tag *before Claude*,
-  marked as working).
-
-## Your data is safe across updates
+- Files are copied **as they are**: a zip stays a zip, a folder stays a folder.
+- **Your data is safe across updates** — the program and your files are kept apart:
 
 | What | Where | Touched by an update? |
 |---|---|---|
@@ -55,7 +104,8 @@ is the original: `Get-FileHash .\Versiary_<version>_x64-setup.exe`.
 
 ## Building from source
 
-You need Node.js, Rust (rustup) and Visual Studio Build Tools (C++).
+You need Node.js, Rust (rustup) and Visual Studio Build Tools (C++). The app is built with
+[Tauri 2](https://tauri.app), React and Rust.
 
 ```powershell
 npm install
@@ -71,14 +121,14 @@ Results:
 The release build replaces local folder paths (your user profile, the project folder) inside the program with short
 placeholders, so the built files don't carry the name of your Windows account.
 
-## Tests
+### Tests
 
 ```powershell
 npm test                          # file-name parsing and translations
 cd src-tauri; cargo test --lib    # encryption, paths, archives, migrations
 ```
 
-## Compatibility rules (for every new version)
+### Compatibility rules (for every new version)
 
 Goal: an update never loses files, settings or access to the secure section.
 
@@ -100,3 +150,5 @@ Versiary is released under the [MIT License](LICENSE). It uses open-source libra
 uses the UnRAR library by Alexander Roshal under its own license. The full list with license texts is in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (regenerate it with `node scripts/third-party-notices.mjs` after
 changing dependencies).
+
+The screenshots show made-up demo data.
